@@ -1,0 +1,259 @@
+# Pharmacy POS System
+
+A complete, production-ready Point of Sale system for pharmacies built with Next.js 14, TypeScript, Prisma, and SQLite.
+
+## Features
+
+### 1. Medicine Management
+- Add, edit, and delete medicines
+- Track medicine details (name, generic name, dosage form, strength, price, stock)
+- Expiry date tracking
+- Reorder level alerts
+- Prescription requirement flags
+- Search by medicine or generic name
+
+### 2. Point of Sale (POS)
+- Real-time medicine search
+- Shopping cart management
+- Quantity validation against stock
+- Expiry date checking (prevents selling expired items)
+- Stock level checking (prevents overselling)
+- Automatic alerts for:
+  - Prescription-required medicines
+  - Low stock items
+- Discount options:
+  - Senior citizen (20%)
+  - Custom percentage discount
+- Multiple payment methods (Cash, Card, E-wallet)
+- Automatic stock deduction upon sale
+
+### 3. Sales Dashboard
+- Total sales today
+- Total sales this week
+- Total sales this month
+- Number of transactions today
+- Low stock item count
+
+### 4. Receipt System
+- Printable receipts
+- Transaction details
+- Item breakdown
+- Discount information
+- Payment method tracking
+
+## Tech Stack
+
+- **Frontend**: Next.js 14 (App Router), React 18, TypeScript
+- **Styling**: Tailwind CSS
+- **Database**: SQLite with Prisma ORM
+- **Runtime**: Node.js
+
+## Prerequisites
+
+- Node.js 18+ installed
+- npm or yarn package manager
+
+## Installation
+
+### 1. Install Dependencies
+
+```bash
+npm install
+```
+
+Required packages:
+- next ^14.2.0
+- react ^18.3.0
+- react-dom ^18.3.0
+- @prisma/client ^5.14.0
+- prisma ^5.14.0
+- typescript ^5.4.0
+- tailwindcss ^3.4.0
+
+### 2. Initialize Database
+
+Generate Prisma client:
+```bash
+npx prisma generate
+```
+
+Create database and run migrations:
+```bash
+npx prisma db push
+```
+
+### 3. Seed Database (Optional)
+
+Populate with sample medicines:
+```bash
+npx tsx prisma/seed.ts
+```
+
+This will create 8 sample medicines with varying stock levels, expiry dates, and prescription requirements.
+
+### 4. Run Development Server
+
+```bash
+npm run dev
+```
+
+Visit http://localhost:3000
+
+## Project Structure
+
+```
+pharmacy-pos/
+├── app/
+│   ├── api/
+│   │   ├── medicines/
+│   │   │   ├── [id]/
+│   │   │   │   └── route.ts       # Update/Delete medicine
+│   │   │   ├── search/
+│   │   │   │   └── route.ts       # Search medicines
+│   │   │   └── route.ts           # Create medicine
+│   │   └── sales/
+│   │       └── route.ts           # Create sale
+│   ├── dashboard/
+│   │   └── page.tsx               # Dashboard page
+│   ├── medicines/
+│   │   ├── add/
+│   │   │   └── page.tsx           # Add medicine
+│   │   ├── edit/
+│   │   │   └── [id]/
+│   │   │       └── page.tsx       # Edit medicine
+│   │   ├── DeleteButton.tsx       # Client component for delete
+│   │   ├── MedicineForm.tsx       # Client component for form
+│   │   └── page.tsx               # List medicines
+│   ├── pos/
+│   │   └── page.tsx               # POS interface
+│   ├── receipt/
+│   │   └── [id]/
+│   │       └── page.tsx           # Receipt page
+│   ├── globals.css                # Global styles
+│   ├── layout.tsx                 # Root layout
+│   └── page.tsx                   # Home page
+├── lib/
+│   └── prisma.ts                  # Prisma client singleton
+├── prisma/
+│   ├── schema.prisma              # Database schema
+│   └── seed.ts                    # Database seed file
+├── package.json
+├── tsconfig.json
+├── tailwind.config.js
+├── postcss.config.js
+└── next.config.js
+```
+
+## Database Schema
+
+### Medicine
+- id (auto-increment)
+- medicine_name
+- generic_name
+- dosage_form (tablet, syrup, capsule, injection, etc.)
+- strength (e.g., 500mg)
+- selling_price
+- quantity_in_stock
+- expiry_date
+- reorder_level
+- requires_prescription (boolean)
+- created_at
+- updated_at
+
+### Sale
+- id
+- sale_date
+- total_amount
+- discount_amount
+- final_amount
+- payment_method
+
+### SaleItem
+- id
+- sale_id (foreign key)
+- medicine_id (foreign key)
+- quantity
+- price
+
+## Usage Guide
+
+### Adding a Medicine
+
+1. Navigate to "Medicines" in the navigation
+2. Click "Add Medicine"
+3. Fill in all required fields
+4. Check "Requires Prescription" if applicable
+5. Click "Add Medicine"
+
+### Making a Sale
+
+1. Navigate to "POS" in the navigation
+2. Search for a medicine by name or generic name
+3. Click on a medicine to add it to the cart
+4. Adjust quantities as needed
+5. Select discount type (if applicable)
+6. Choose payment method
+7. Click "Complete Sale"
+8. View/Print the receipt
+
+### Viewing Dashboard
+
+1. Navigate to "Dashboard"
+2. View sales statistics and alerts
+
+## Validation & Safety Features
+
+- **Expiry Check**: System prevents selling expired medicines
+- **Stock Validation**: Cannot sell more than available stock
+- **Prescription Alerts**: Warns when prescription medicines are sold
+- **Low Stock Alerts**: Notifies when stock reaches reorder level
+- **Transaction Integrity**: Uses database transactions to ensure data consistency
+
+## Build for Production
+
+```bash
+npm run build
+npm start
+```
+
+## Environment Variables
+
+No environment variables are required for the basic setup. The SQLite database is stored in `prisma/dev.db`.
+
+For production, you may want to:
+- Use PostgreSQL or MySQL instead of SQLite
+- Update the `datasource` in `prisma/schema.prisma`
+- Set `DATABASE_URL` environment variable
+
+## Troubleshooting
+
+### Database Issues
+
+Reset database:
+```bash
+rm prisma/dev.db
+npx prisma db push
+npx tsx prisma/seed.ts
+```
+
+### Prisma Client Issues
+
+Regenerate client:
+```bash
+npx prisma generate
+```
+
+### Type Errors
+
+Ensure TypeScript is properly configured:
+```bash
+npm run build
+```
+
+## License
+
+MIT
+
+## Support
+
+For issues or questions, please create an issue in the repository.

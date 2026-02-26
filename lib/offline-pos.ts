@@ -1,0 +1,254 @@
+'use client'
+
+export type OfflineMedicine = {
+  id: number
+  medicine_name: string
+  generic_name: string
+  dosage_form: string
+  strength: string
+  selling_price: number
+  quantity_in_stock: number
+  expiry_date: string
+  reorder_level: number
+  requires_prescription: boolean
+}
+
+export type SalePayload = {
+  total_amount: number
+  discount_amount: number
+  final_amount: number
+  payment_method: string
+  pharmacist_name: string
+  items: Array<{
+    medicine_id: number
+    quantity: number
+    price: number
+  }>
+}
+
+type QueuedSale = {
+  id: string
+  payload: SalePayload
+  createdAt: number
+}
+
+type SyncResult = {
+  synced: number
+  remaining: number
+}
+
+const OFFLINE_DB_NAME = 'greencross-pharmacy-pos-offline'
+const OFFLINE_DB_VERSION = 1
+const SALE_QUEUE_STORE = 'saleQueue'
+const MEDICINES_STORE = 'medicines'
+
+export const OFFLINE_QUEUE_EVENT = 'offline-queue-updated'
+
+let syncInFlight: Promise<SyncResult> | null = null
+
+function isBrowser() {
+  return typeof window !== 'undefined' && typeof window.indexedDB !== 'undefined'
+}
+
+function requestToPromise<T>(request: IDBRequest<T>) {
+  return new Promise<T>((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error ?? new Error('IndexedDB request failed'))
+  })
+}
+
+function transactionDone(transaction: IDBTransaction) {
+  return new Promise<void>((resolve, reject) => {
+    transaction.oncomplete = () => resolve()
+    transaction.onerror = () =>
+      reject(transaction.error ?? new Error('IndexedDB transaction failed'))
+    transaction.onabort = () =>
+      reject(transaction.error ?? new Error('IndexedDB transaction aborted'))
+  })
+}
+
+function emitQueueCount(count: number) {
+  if (!isBrowser()) return
+  window.dispatchEvent(
+    new CustomEvent(OFFLINE_QUEUE_EVENT, {
+      detail: { count },
+    })
+  )
+}
+
+async function openOfflineDb() {
+  if (!isBrowser()) {
+    throw new Error('IndexedDB is not available in this environment.')
+  }
+
+  return new Promise<IDBDatabase>((resolve, reject) => {
+    const request = window.indexedDB.open(OFFLINE_DB_NAME, OFFLINE_DB_VERSION)
+
+    request.onupgradeneeded = () => {
+      const db = request.result
+
+      if (!db.objectStoreNames.contains(SALE_QUEUE_STORE)) {
+        db.createObjectStore(SALE_QUEUE_STORE, { keyPath: 'id' })
+      }
+
+      if (!db.objectStoreNames.contains(MEDICINES_STORE)) {
+        db.createObjectStore(MEDICINES_STORE, { keyPath: 'id' })
+      }
+    }
+
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () =>
+      reject(request.error ?? new Error('Failed to open offline database'))
+  })
+}
+
+async function withStore<T>(
+  storeName: string,
+  mode: IDBTransactionMode,
+  callback: (store: IDBObjectStore) => Promise<T> | T
+) {
+  const db = await openOfflineDb()
+  const transaction = db.transaction(storeName, mode)
+  const store = transaction.objectStore(storeName)
+
+  const result = await callback(store)
+  await transactionDone(transaction)
+  db.close()
+  return result
+}
+
+async function getQueuedSalesInternal() {
+  if (!isBrowser()) return []
+  return withStore<QueuedSale[]>(SALE_QUEUE_STORE, 'readonly', (store) =>
+    requestToPromise<QueuedSale[]>(store.getAll())
+  )
+}
+
+async function removeQueuedSale(saleId: string) {
+  if (!isBrowser()) return
+  await withStore<void>(SALE_QUEUE_STORE, 'readwrite', async (store) => {
+    store.delete(saleId)
+  })
+}
+
+export async function getQueuedSalesCount() {
+  if (!isBrowser()) return 0
+  return withStore<number>(SALE_QUEUE_STORE, 'readonly', (store) =>
+    requestToPromise<number>(store.count())
+  )
+}
+
+export async function cacheMedicines(medicines: OfflineMedicine[]) {
+  if (!isBrowser()) return
+
+  await withStore<void>(MEDICINES_STORE, 'readwrite', async (store) => {
+    for (const medicine of medicines) {
+      store.put(medicine)
+    }
+  })
+}
+
+export async function searchCachedMedicines(query: string) {
+  if (!isBrowser() || !query.trim()) return []
+
+  const medicines = await withStore<OfflineMedicine[]>(MEDICINES_STORE, 'readonly', (store) =>
+    requestToPromise<OfflineMedicine[]>(store.getAll())
+  )
+
+  const lowerQuery = query.toLowerCase()
+
+  return medicines.filter(
+    (medicine) =>
+      medicine.medicine_name.toLowerCase().includes(lowerQuery) ||
+      medicine.generic_name.toLowerCase().includes(lowerQuery)
+  )
+}
+
+export async function applySaleToMedicineCache(payload: SalePayload) {
+  if (!isBrowser()) return
+
+  await withStore<void>(MEDICINES_STORE, 'readwrite', async (store) => {
+    for (const item of payload.items) {
+      const medicine = await requestToPromise<OfflineMedicine | undefined>(
+        store.get(item.medicine_id)
+      )
+
+      if (!medicine) continue
+
+      medicine.quantity_in_stock = Math.max(0, medicine.quantity_in_stock - item.quantity)
+      store.put(medicine)
+    }
+  })
+}
+
+export async function enqueueSale(payload: SalePayload) {
+  if (!isBrowser()) return
+
+  const entry: QueuedSale = {
+    id:
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random()}`,
+    payload,
+    createdAt: Date.now(),
+  }
+
+  await withStore<void>(SALE_QUEUE_STORE, 'readwrite', async (store) => {
+    store.put(entry)
+  })
+
+  const count = await getQueuedSalesCount()
+  emitQueueCount(count)
+}
+
+export async function syncQueuedSales(): Promise<SyncResult> {
+  if (syncInFlight) return syncInFlight
+
+  syncInFlight = (async () => {
+    if (!isBrowser()) return { synced: 0, remaining: 0 }
+
+    if (!window.navigator.onLine) {
+      return { synced: 0, remaining: await getQueuedSalesCount() }
+    }
+
+    const queue = await getQueuedSalesInternal()
+    if (queue.length === 0) {
+      emitQueueCount(0)
+      return { synced: 0, remaining: 0 }
+    }
+
+    const orderedQueue = queue.sort((a, b) => a.createdAt - b.createdAt)
+    let synced = 0
+
+    for (const queuedSale of orderedQueue) {
+      try {
+        const response = await fetch('/api/sales', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(queuedSale.payload),
+        })
+
+        if (!response.ok) {
+          // Keep failed entries in the queue for manual follow-up.
+          continue
+        }
+
+        await removeQueuedSale(queuedSale.id)
+        synced += 1
+      } catch {
+        // Connection dropped while syncing; keep remaining queue entries.
+        break
+      }
+    }
+
+    const remaining = await getQueuedSalesCount()
+    emitQueueCount(remaining)
+    return { synced, remaining }
+  })()
+
+  try {
+    return await syncInFlight
+  } finally {
+    syncInFlight = null
+  }
+}

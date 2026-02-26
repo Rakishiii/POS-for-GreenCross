@@ -1,0 +1,70 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+model Medicine {
+  id                   Int         @id @default(autoincrement())
+  medicine_name        String
+  generic_name         String
+  dosage_form          String
+  strength             String
+  selling_price        Float
+  quantity_in_stock    Int
+  expiry_date          DateTime
+  reorder_level        Int
+  requires_prescription Boolean    @default(false)
+  created_at           DateTime    @default(now())
+  updated_at           DateTime    @updatedAt
+  
+  SaleItem             SaleItem[]
+
+  @@index([medicine_name])
+  @@index([generic_name])
+}
+
+model Sale {
+  id              Int         @id @default(autoincrement())
+  sale_date       DateTime    @default(now())
+  total_amount    Float
+  discount_amount Float       @default(0)
+  final_amount    Float
+  payment_method  String
+  pharmacist_name String      @default("Unknown")
+  
+  items           SaleItem[]
+}
+
+model SaleItem {
+  id          Int      @id @default(autoincrement())
+  sale_id     Int
+  medicine_id Int
+  quantity    Int
+  price       Float
+  
+  sale        Sale     @relation(fields: [sale_id], references: [id], onDelete: Cascade)
+  medicine    Medicine @relation(fields: [medicine_id], references: [id])
+
+  @@index([sale_id])
+  @@index([medicine_id])
+}
+
+model MedicineAuditLog {
+  id              Int      @id @default(autoincrement())
+  medicine_id     Int?
+  medicine_name   String
+  action          String   // "EDIT" or "DELETE"
+  user_type       String   // "pharmacist" or "boss"
+  changes         String   // JSON string of what changed
+  timestamp       DateTime @default(now())
+
+  @@index([medicine_id])
+  @@index([timestamp])
+}

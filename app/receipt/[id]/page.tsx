@@ -1,0 +1,130 @@
+import Link from 'next/link'
+import { notFound } from 'next/navigation'
+import { prisma } from '@/lib/prisma'
+import PrintButton from './PrintButton'
+
+async function getSale(id: number) {
+  const sale = await prisma.sale.findUnique({
+    where: { id },
+    include: {
+      items: {
+        include: {
+          medicine: true,
+        },
+      },
+    },
+  })
+
+  if (!sale) {
+    notFound()
+  }
+
+  return sale
+}
+
+export default async function ReceiptPage({ params }: { params: { id: string } }) {
+  const sale = await getSale(parseInt(params.id))
+  const formatCurrency = (value: number) =>
+    new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(value)
+
+  return (
+    <div>
+      <style>{`
+        @media print {
+          body { margin: 0; padding: 0; }
+          #printable-receipt {
+            width: 80mm !important;
+            max-width: 80mm !important;
+            margin: 0 !important;
+            padding: 8mm !important;
+            font-family: 'Courier New', monospace !important;
+            font-size: 10pt !important;
+            box-shadow: none !important;
+            border-radius: 0 !important;
+          }
+          .no-print { display: none !important; }
+          table { width: 100%; }
+          th, td { padding: 2pt 0; }
+        }
+      `}</style>
+
+      <div className="mx-auto max-w-xs p-4 print:p-0">
+        <div className="no-print mb-3 flex gap-2">
+          <PrintButton />
+          <Link href="/pos" className="btn-secondary">
+            New Sale
+          </Link>
+        </div>
+
+        <div
+          id="printable-receipt"
+          className="rounded-lg border border-slate-200 bg-white p-5 font-mono text-xs shadow-sm print:rounded-none print:border-none print:shadow-none"
+        >
+          <div className="mb-3 border-b border-dashed pb-2 text-center">
+            <div className="text-sm font-bold">GreenCross Pharmacy</div>
+            <div className="mt-1 text-xs">
+              {new Date(sale.sale_date).toLocaleDateString('en-PH')}
+            </div>
+            <div className="text-xs">
+              {new Date(sale.sale_date).toLocaleTimeString('en-PH')}
+            </div>
+          </div>
+
+          <div className="mb-2 border-b border-dashed pb-2">
+            <table className="w-full text-xs">
+              <tbody>
+                {sale.items.map((item) => (
+                  <tr key={item.id}>
+                    <td className="py-1">
+                      <div className="max-w-[140px] truncate font-semibold">{item.medicine.medicine_name}</div>
+                      <div className="text-slate-600">{item.medicine.strength}</div>
+                    </td>
+                    <td className="whitespace-nowrap py-1 text-right">
+                      <div>
+                        {item.quantity} x {formatCurrency(item.price)}
+                      </div>
+                      <div className="font-bold">{formatCurrency(item.quantity * item.price)}</div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="mb-2 space-y-1 border-b border-dashed pb-2 text-xs">
+            <div className="flex justify-between">
+              <span>Subtotal</span>
+              <span>{formatCurrency(sale.total_amount)}</span>
+            </div>
+            {sale.discount_amount > 0 && (
+              <div className="flex justify-between text-red-600">
+                <span>Discount</span>
+                <span>-{formatCurrency(sale.discount_amount)}</span>
+              </div>
+            )}
+            <div className="flex justify-between border-t border-dashed pt-1 text-sm font-bold">
+              <span>Total</span>
+              <span>{formatCurrency(sale.final_amount)}</span>
+            </div>
+          </div>
+
+          <div className="space-y-1 text-center text-xs">
+            <div>
+              <div className="text-slate-600">Payment</div>
+              <div className="font-semibold">{sale.payment_method}</div>
+            </div>
+            <div>
+              <div className="text-slate-600">Sold by</div>
+              <div className="font-semibold">{sale.pharmacist_name}</div>
+            </div>
+            <hr className="border-dashed" />
+            <div className="space-y-1 text-slate-500">
+              <div>Thank you for your purchase.</div>
+              <div>Receipt: {String(sale.id).padStart(6, '0')}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
