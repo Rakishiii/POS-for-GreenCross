@@ -10,8 +10,8 @@ echo  PHARMACY POS SYSTEM STARTING...
 echo =========================================
 echo.
 
-REM Navigate to the pharmacy folder
-cd /d "C:\Users\User\pharmacy-pos"
+REM Navigate to the folder where this script lives
+cd /d "%~dp0"
 
 REM Kill any existing Node processes to avoid port conflicts
 taskkill /F /IM node.exe >nul 2>&1

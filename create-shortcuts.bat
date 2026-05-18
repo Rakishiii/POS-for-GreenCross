@@ -5,14 +5,14 @@ REM ============================================
 
 setlocal enabledelayedexpansion
 
-set DESKTOP=%USERPROFILE%\Desktop
-set PHARMACY_PATH=C:\Users\User\pharmacy-pos
+set "DESKTOP=%USERPROFILE%\Desktop"
+set "PHARMACY_PATH=%~dp0"
 
 REM Create Start Shortcut
 powershell -Command "
 $WshShell = New-Object -ComObject WScript.Shell
 $Shortcut = $WshShell.CreateShortcut('%DESKTOP%\START Pharmacy POS.lnk')
-$Shortcut.TargetPath = '%PHARMACY_PATH%\start-pharmacy.bat'
+$Shortcut.TargetPath = '%PHARMACY_PATH%start-pharmacy.bat'
 $Shortcut.WorkingDirectory = '%PHARMACY_PATH%'
 $Shortcut.Description = 'Click to start the Pharmacy POS system'
 $Shortcut.IconLocation = 'C:\Windows\System32\cmd.exe,0'
@@ -24,7 +24,7 @@ REM Create Stop Shortcut
 powershell -Command "
 $WshShell = New-Object -ComObject WScript.Shell
 $Shortcut = $WshShell.CreateShortcut('%DESKTOP%\STOP Pharmacy POS.lnk')
-$Shortcut.TargetPath = '%PHARMACY_PATH%\stop-pharmacy.bat'
+$Shortcut.TargetPath = '%PHARMACY_PATH%stop-pharmacy.bat'
 $Shortcut.WorkingDirectory = '%PHARMACY_PATH%'
 $Shortcut.Description = 'Click to stop the Pharmacy POS system'
 $Shortcut.IconLocation = 'C:\Windows\System32\cmd.exe,0'

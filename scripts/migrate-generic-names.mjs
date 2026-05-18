@@ -7,7 +7,6 @@ async function run(){
   const meds = await prisma.medicine.findMany();
   let updated = 0;
   for(const m of meds){
-    const hasArray = m.generic_names && typeof m.generic_names !== 'string';
     if (!m.generic_names && m.generic_name){
       const arr = [m.generic_name];
       await prisma.medicine.update({ where: { id: m.id }, data: { generic_names: JSON.stringify(arr) } });
