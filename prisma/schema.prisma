@@ -10,24 +10,92 @@ datasource db {
   url      = "file:./dev.db"
 }
 
+model User {
+  id              Int       @id @default(autoincrement())
+  email           String    @unique
+  password_hash   String    // bcrypt hashed password
+  name            String
+  role            String    @default("Cashier")  // Cashier, Pharmacist, Manager, Admin
+  is_active       Boolean   @default(true)
+  failed_login_attempts Int @default(0)
+  locked_until     DateTime?
+  created_at      DateTime  @default(now())
+  updated_at      DateTime  @updatedAt
+
+  sales           Sale[]
+
+  @@index([email])
+}
+
+model Supplier {
+  id              Int       @id @default(autoincrement())
+  supplier_name   String
+  contact_number  String?
+  email           String?
+  address         String?
+  notes           String?
+  is_active       Boolean   @default(true)
+  created_at      DateTime  @default(now())
+  updated_at      DateTime  @updatedAt
+
+  medicines       Medicine[]
+  batches         Batch[]
+
+  @@index([supplier_name])
+}
+
 model Medicine {
   id                   Int         @id @default(autoincrement())
   medicine_name        String
-  generic_name         String
-  dosage_form          String
-  strength             String
+  generic_name         String?     // Only for medicines, null for other products
+  generic_names        String?       // Optional array of generic names for a product
+  dosage_form          String      // Tablet, Capsule, Syrup, Perfume, etc
+  strength             String      // 500mg, 250mg, 5mL, etc
+  category             String      // Pain Reliever, Antibiotic, Perfume, Skincare, etc
+  classification       String      // Generic, Branded, or Other
+  product_type         String      @default("Medicine")  // Medicine, Perfume, Skincare, Other
+  cost_price           Float       @default(0)
   selling_price        Float
-  quantity_in_stock    Int
-  expiry_date          DateTime
+  quantity_in_stock    Int         // Total across all batches
+  expiry_date          DateTime    // Latest batch expiry (for reference)
   reorder_level        Int
   requires_prescription Boolean    @default(false)
+  supplier_id          Int?        // Optional supplier
+  is_active            Boolean     @default(true)
   created_at           DateTime    @default(now())
   updated_at           DateTime    @updatedAt
   
+  supplier              Supplier?   @relation(fields: [supplier_id], references: [id])
+  batches              Batch[]
   SaleItem             SaleItem[]
 
   @@index([medicine_name])
   @@index([generic_name])
+  @@index([product_type])
+}
+
+model Batch {
+  id              Int       @id @default(autoincrement())
+  medicine_id     Int
+  batch_number    String    // Lot number from supplier
+  expiry_date     DateTime
+  supplier_id     Int?
+  cost_price      Float     @default(0)
+  selling_price   Float     @default(0)
+  quantity_received Int
+  quantity_remaining Int    // Decreases as we sell (FEFO logic)
+  date_received   DateTime  @default(now())
+  notes           String?
+  is_active       Boolean   @default(true)
+  created_at      DateTime  @default(now())
+  updated_at      DateTime  @updatedAt
+
+  medicine        Medicine  @relation(fields: [medicine_id], references: [id], onDelete: Cascade)
+  supplier        Supplier? @relation(fields: [supplier_id], references: [id])
+
+  @@index([medicine_id])
+  @@index([batch_number])
+  @@index([expiry_date])
 }
 
 model Sale {
@@ -37,15 +105,22 @@ model Sale {
   discount_amount Float       @default(0)
   final_amount    Float
   payment_method  String
-  pharmacist_name String      @default("Unknown")
+  pharmacist_name String      @default("Unknown")  // Keep for backward compatibility
+  user_id         Int?        // Logged-in user who made the sale
+  client_id       String?     @unique
   
   items           SaleItem[]
+  user            User?       @relation(fields: [user_id], references: [id])
+
+  @@index([sale_date])
+  @@index([user_id])
 }
 
 model SaleItem {
   id          Int      @id @default(autoincrement())
   sale_id     Int
   medicine_id Int
+  batch_id    Int?     // Track which batch was sold
   quantity    Int
   price       Float
   
@@ -54,6 +129,7 @@ model SaleItem {
 
   @@index([sale_id])
   @@index([medicine_id])
+  @@index([batch_id])
 }
 
 model MedicineAuditLog {

@@ -1,0 +1,374 @@
+'use client'
+
+import { useState, useEffect } from 'react'
+import { useRouter } from 'next/navigation'
+import ErrorModal from '@/app/components/ErrorModal'
+import { MAX_STOCK_QUANTITY } from '@/lib/validation'
+
+type Medicine = {
+  id: number
+  medicine_name: string
+  quantity_in_stock: number
+  cost_price: number
+  selling_price: number
+  expiry_date: string
+}
+
+type Supplier = {
+  id: number
+  supplier_name: string
+}
+
+export default function AddBatchForm() {
+  const router = useRouter()
+  const [medicines, setMedicines] = useState<Medicine[]>([])
+  const [suppliers, setSuppliers] = useState<Supplier[]>([])
+  const [loading, setLoading] = useState(true)
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState('')
+  const [supplierSearch, setSupplierSearch] = useState('')
+  const [showSupplierSuggestions, setShowSupplierSuggestions] = useState(false)
+
+  const [formData, setFormData] = useState({
+    medicine_id: '',
+    supplier_id: '',
+    supplier_name: '',
+    batch_number: '',
+    quantity_received: '',
+    expiry_date: '',
+    cost_price: '',
+    selling_price: '',
+    notes: '',
+  })
+
+  useEffect(() => {
+    const selectedMedicine = medicines.find((medicine) => medicine.id === parseInt(formData.medicine_id))
+    if (!selectedMedicine) return
+
+    setFormData((prev) => ({
+      ...prev,
+      cost_price: prev.cost_price || String(selectedMedicine.cost_price ?? 0),
+      selling_price: prev.selling_price || String(selectedMedicine.selling_price ?? 0),
+      expiry_date: prev.expiry_date || (selectedMedicine.expiry_date ? selectedMedicine.expiry_date.slice(0, 10) : ''),
+    }))
+  }, [formData.medicine_id, medicines])
+
+  useEffect(() => {
+    const loadData = async () => {
+      try {
+        const [medicinesRes, suppliersRes] = await Promise.all([
+          fetch('/api/medicines'),
+          fetch('/api/suppliers'),
+        ])
+
+        if (!medicinesRes.ok) throw new Error('Failed to load medicines')
+        if (!suppliersRes.ok) throw new Error('Failed to load suppliers')
+
+        const medicineData = await medicinesRes.json()
+        const supplierData = await suppliersRes.json()
+
+        setMedicines(medicineData)
+        setSuppliers(supplierData)
+      } catch (err: any) {
+        setError(err.message)
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    loadData()
+  }, [])
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
+    const { name, value } = e.target
+    setFormData((prev) => ({
+      ...prev,
+      [name]: value,
+    }))
+  }
+
+  const handleSupplierSearch = (value: string) => {
+    setSupplierSearch(value)
+    setFormData((prev) => ({
+      ...prev,
+      supplier_id: '',
+      supplier_name: value,
+    }))
+    setShowSupplierSuggestions(value.length > 0)
+  }
+
+  const handleSupplierSelect = (supplier: Supplier) => {
+    setFormData((prev) => ({
+      ...prev,
+      supplier_id: String(supplier.id),
+      supplier_name: supplier.supplier_name,
+    }))
+    setSupplierSearch(supplier.supplier_name)
+    setShowSupplierSuggestions(false)
+  }
+
+  const filteredSuppliers = suppliers.filter((sup) =>
+    sup.supplier_name.toLowerCase().includes(supplierSearch.toLowerCase())
+  )
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setError('')
+    setSubmitting(true)
+
+    try {
+      // Validate required fields
+      if (!formData.medicine_id || !formData.batch_number || !formData.quantity_received || !formData.expiry_date) {
+        throw new Error('Please fill in all required fields')
+      }
+
+      if (!formData.cost_price || !formData.selling_price) {
+        throw new Error('Please enter both cost price and selling price')
+      }
+
+      const quantityReceived = Number(formData.quantity_received)
+      if (!Number.isInteger(quantityReceived) || quantityReceived < 1 || quantityReceived > MAX_STOCK_QUANTITY) {
+        throw new Error(`Quantity received must be between 1 and ${MAX_STOCK_QUANTITY.toLocaleString()}`)
+      }
+
+      const batchPayload = {
+        medicine_id: parseInt(formData.medicine_id),
+        supplier_id: formData.supplier_id ? parseInt(formData.supplier_id) : undefined,
+        supplier_name: formData.supplier_name || undefined,
+        batch_number: formData.batch_number,
+        quantity_received: quantityReceived,
+        quantity_remaining: quantityReceived,
+        expiry_date: formData.expiry_date,
+        cost_price: parseFloat(formData.cost_price),
+        selling_price: parseFloat(formData.selling_price),
+        notes: formData.notes || null,
+      }
+
+      const res = await fetch('/api/batches', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(batchPayload),
+      })
+
+      if (!res.ok) {
+        const errorData = await res.json()
+        throw new Error(errorData.error || 'Failed to add batch')
+      }
+
+      // Success - redirect to medicines or show success message
+      router.push('/medicines?batch=added')
+    } catch (err: any) {
+      setError(err.message)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  if (loading) {
+    return <div className="py-8 text-center text-sm text-slate-500">Loading...</div>
+  }
+
+  return (
+    <div className="max-w-2xl">
+      <div className="mb-6">
+        <h1 className="text-2xl font-semibold text-slate-900">Add Batch</h1>
+        <p className="mt-1 text-sm text-slate-600">Record a new stock arrival for an existing medicine.</p>
+      </div>
+
+      {error && (
+        <ErrorModal
+          open={!!error}
+          title="Error"
+          message={error}
+          onClose={() => setError('')}
+        />
+      )}
+
+      <form onSubmit={handleSubmit} className="space-y-5 rounded-xl border border-slate-200 bg-white p-5">
+        {/* Medicine Selection */}
+        <div>
+          <label htmlFor="medicine_id" className="block text-sm font-semibold text-slate-900">
+            Medicine <span className="text-red-600">*</span>
+          </label>
+          <select
+            id="medicine_id"
+            name="medicine_id"
+            value={formData.medicine_id}
+            onChange={handleChange}
+            required
+            className="input-field mt-1"
+          >
+            <option value="">-- Select a medicine --</option>
+            {medicines.map((med) => (
+              <option key={med.id} value={med.id}>
+                {med.medicine_name} (Stock: {med.quantity_in_stock}, Price: ₱{med.selling_price.toFixed(2)})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Supplier Selection */}
+        <div>
+          <label htmlFor="supplier_name" className="block text-sm font-semibold text-slate-900">
+            Supplier <span className="text-slate-500">(Optional)</span>
+          </label>
+          <div className="relative mt-1">
+            <input
+              type="text"
+              id="supplier_name"
+              placeholder="Type to search or add new supplier..."
+              value={supplierSearch}
+              onChange={(e) => handleSupplierSearch(e.target.value)}
+              onFocus={() => supplierSearch && setShowSupplierSuggestions(true)}
+              className="input-field w-full"
+            />
+            {showSupplierSuggestions && filteredSuppliers.length > 0 && (
+              <div className="absolute top-full left-0 right-0 z-10 mt-1 rounded-lg border border-slate-200 bg-white shadow-lg">
+                {filteredSuppliers.map((supplier) => (
+                  <button
+                    key={supplier.id}
+                    type="button"
+                    onClick={() => handleSupplierSelect(supplier)}
+                    className="w-full px-3 py-2 text-left text-sm hover:bg-slate-50"
+                  >
+                    {supplier.supplier_name}
+                  </button>
+                ))}
+              </div>
+            )}
+            {supplierSearch && filteredSuppliers.length === 0 && (
+              <p className="mt-1 text-xs text-slate-500">
+                No matching suppliers. A new one will be created with this name.
+              </p>
+            )}
+          </div>
+        </div>
+
+        {/* Batch Number */}
+        <div>
+          <label htmlFor="batch_number" className="block text-sm font-semibold text-slate-900">
+            Batch Number <span className="text-red-600">*</span>
+          </label>
+          <input
+            type="text"
+            id="batch_number"
+            name="batch_number"
+            value={formData.batch_number}
+            onChange={handleChange}
+            placeholder="e.g., RK-2026-05-001, LOT-12345"
+            required
+            className="input-field mt-1"
+          />
+        </div>
+
+        {/* Quantity Received */}
+        <div>
+          <label htmlFor="quantity_received" className="block text-sm font-semibold text-slate-900">
+            Quantity Received <span className="text-red-600">*</span>
+          </label>
+          <input
+            type="number"
+            id="quantity_received"
+            name="quantity_received"
+            value={formData.quantity_received}
+            onChange={handleChange}
+            placeholder="e.g., 100"
+            min="1"
+            max={MAX_STOCK_QUANTITY}
+            required
+            className="input-field mt-1"
+          />
+          <p className="mt-1 text-xs text-slate-500">This will be added to the medicine's current stock.</p>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="cost_price" className="block text-sm font-semibold text-slate-900">
+              Cost Price (per pc) <span className="text-red-600">*</span>
+            </label>
+            <input
+              type="number"
+              id="cost_price"
+              name="cost_price"
+              value={formData.cost_price}
+              onChange={handleChange}
+              placeholder="e.g., 8.50"
+              min="0"
+              step="0.01"
+              required
+              className="input-field mt-1"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="selling_price" className="block text-sm font-semibold text-slate-900">
+              Selling Price (per pc) <span className="text-red-600">*</span>
+            </label>
+            <input
+              type="number"
+              id="selling_price"
+              name="selling_price"
+              value={formData.selling_price}
+              onChange={handleChange}
+              placeholder="e.g., 12.00"
+              min="0"
+              step="0.01"
+              required
+              className="input-field mt-1"
+            />
+          </div>
+        </div>
+
+        {/* Expiry Date */}
+        <div>
+          <label htmlFor="expiry_date" className="block text-sm font-semibold text-slate-900">
+            Expiry Date <span className="text-red-600">*</span>
+          </label>
+          <input
+            type="date"
+            id="expiry_date"
+            name="expiry_date"
+            value={formData.expiry_date}
+            onChange={handleChange}
+            required
+            className="input-field mt-1"
+          />
+        </div>
+
+        {/* Notes */}
+        <div>
+          <label htmlFor="notes" className="block text-sm font-semibold text-slate-900">
+            Notes <span className="text-slate-500">(Optional)</span>
+          </label>
+          <textarea
+            id="notes"
+            name="notes"
+            value={formData.notes}
+            onChange={handleChange}
+            placeholder="Any special notes about this batch..."
+            rows={3}
+            className="input-field mt-1"
+          />
+        </div>
+
+        {/* Buttons */}
+        <div className="flex gap-3 pt-4">
+          <button
+            type="submit"
+            disabled={submitting}
+            className="btn btn-primary flex-1"
+          >
+            {submitting ? 'Adding...' : 'Add Batch'}
+          </button>
+          <button
+            type="button"
+            onClick={() => router.back()}
+            className="btn btn-secondary flex-1"
+          >
+            Cancel
+          </button>
+        </div>
+      </form>
+    </div>
+  )
+}

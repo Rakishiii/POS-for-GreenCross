@@ -6,9 +6,12 @@ import { usePathname } from 'next/navigation'
 const navItems = [
   { href: '/dashboard', label: 'Dashboard' },
   { href: '/pos', label: 'Point of Sale' },
+  { href: '/inventory', label: 'Inventory' },
   { href: '/medicines', label: 'Medicines' },
+  { href: '/suppliers', label: 'Suppliers', adminOnly: true },
   { href: '/sales', label: 'Sales' },
   { href: '/audit', label: 'Audit' },
+  { href: '/accounts', label: 'Accounts', adminOnly: true },
 ]
 
 function isActive(pathname: string, href: string) {
@@ -16,12 +19,19 @@ function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`)
 }
 
-export function DesktopSidebarLinks() {
+export function DesktopSidebarLinks({ currentUser }: { currentUser?: any }) {
   const pathname = usePathname()
+
+  const visibleItems = navItems.filter(item => {
+    if (item.adminOnly && currentUser?.role !== 'Admin') {
+      return false
+    }
+    return true
+  })
 
   return (
     <div className="space-y-1">
-      {navItems.map((item) => {
+      {visibleItems.map((item) => {
         const active = isActive(pathname, item.href)
 
         return (
@@ -43,12 +53,19 @@ export function DesktopSidebarLinks() {
   )
 }
 
-export function MobileTopLinks() {
+export function MobileTopLinks({ currentUser }: { currentUser?: any }) {
   const pathname = usePathname()
+
+  const visibleItems = navItems.filter(item => {
+    if (item.adminOnly && currentUser?.role !== 'Admin') {
+      return false
+    }
+    return true
+  })
 
   return (
     <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
-      {navItems.map((item) => {
+      {visibleItems.map((item) => {
         const active = isActive(pathname, item.href)
 
         return (

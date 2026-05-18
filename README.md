@@ -1,3 +1,26 @@
+# Pharmacy POS (GreenCross)
+
+Local development notes
+
+- Run in development:
+
+```powershell
+$env:HOST='0.0.0.0'
+npm install
+npm run dev
+```
+
+- Build and run production:
+
+```powershell
+$env:HOST='0.0.0.0'
+npm run build
+npm run start
+```
+
+- Do NOT commit `.env` files or the local database. See `.gitignore`.
+
+If you want me to create branches or add CI, tell me which provider (GitHub Actions, etc.).
 # Pharmacy POS System
 
 A complete, production-ready Point of Sale system for pharmacies built with Next.js 14, TypeScript, Prisma, and SQLite.
@@ -77,10 +100,38 @@ Generate Prisma client:
 npx prisma generate
 ```
 
-Create database and run migrations:
+Apply the database migrations:
 ```bash
-npx prisma db push
+npx prisma migrate dev
 ```
+
+If you change `prisma/schema.prisma` later, run `npx prisma generate` again after the migration step.
+
+### Updating schema and applying migrations (example)
+
+If the repository schema changes (for example we added support for multiple generic names), follow these steps on the machine running the app:
+
+```bash
+# 1. Install deps (if not already)
+npm install
+
+# 2. Create and apply the migration
+npx prisma migrate dev --name add_generic_names
+
+# 3. Regenerate Prisma client
+npx prisma generate
+
+# 4. (Optional) Run migration helper to populate existing rows
+node ./scripts/migrate-generic-names.mjs
+
+# 5. Rebuild app (for production)
+npm run build
+
+# 6. Restart server
+npm run start
+```
+
+Note: The migration step updates `prisma/dev.db` in-place. If you want to preserve a copy of the DB before applying, copy `prisma/dev.db` to a safe location first.
 
 ### 3. Seed Database (Optional)
 
@@ -242,6 +293,8 @@ Regenerate client:
 ```bash
 npx prisma generate
 ```
+
+If Prisma types or migrations change, restart the dev server after regenerating the client.
 
 ### Type Errors
 

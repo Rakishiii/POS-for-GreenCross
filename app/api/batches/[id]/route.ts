@@ -1,0 +1,150 @@
+import { prisma } from '@/lib/prisma'
+import { NextRequest, NextResponse } from 'next/server'
+
+function parseBatchId(rawId: string) {
+  const batchId = parseInt(rawId, 10)
+  return Number.isInteger(batchId) ? batchId : null
+}
+
+async function resolveSupplierId(data: any) {
+  if (data.supplier_name && String(data.supplier_name).trim()) {
+    const supplierName = String(data.supplier_name).trim()
+    const existingSupplier = await prisma.supplier.findFirst({
+      where: { supplier_name: supplierName },
+    })
+
+    const supplier = existingSupplier ?? await prisma.supplier.create({
+      data: {
+        supplier_name: supplierName,
+      },
+    })
+
+    return supplier.id
+  }
+
+  if (data.supplier_id !== undefined && data.supplier_id !== null && String(data.supplier_id).trim() !== '') {
+    const supplierId = Number(data.supplier_id)
+    return Number.isInteger(supplierId) ? supplierId : null
+  }
+
+  return null
+}
+
+async function syncMedicineFromBatches(medicineId: number) {
+  const activeBatches = await prisma.batch.findMany({
+    where: {
+      medicine_id: medicineId,
+      is_active: true,
+    },
+    orderBy: { expiry_date: 'desc' },
+  })
+
+  const latestBatch = activeBatches[0] ?? null
+  const totalQuantity = activeBatches.reduce(
+    (sum: number, batch: { quantity_remaining: number }) => sum + batch.quantity_remaining,
+    0
+  )
+
+  const medicine = await prisma.medicine.findUnique({
+    where: { id: medicineId },
+    select: {
+      expiry_date: true,
+      cost_price: true,
+      selling_price: true,
+    },
+  })
+
+  if (!medicine) {
+    return
+  }
+
+  await prisma.medicine.update({
+    where: { id: medicineId },
+    data: {
+      quantity_in_stock: totalQuantity,
+      expiry_date: latestBatch?.expiry_date ?? medicine.expiry_date,
+      cost_price: latestBatch?.cost_price ?? medicine.cost_price,
+      selling_price: latestBatch?.selling_price ?? medicine.selling_price,
+    },
+  })
+}
+
+export async function PUT(
+  request: NextRequest,
+  { params }: { params: { id: string } }
+) {
+  try {
+    const batchId = parseBatchId(params.id)
+    if (!batchId) {
+      return NextResponse.json({ error: 'Invalid batch id' }, { status: 400 })
+    }
+
+    const data = await request.json()
+    const existingBatch = await prisma.batch.findUnique({
+      where: { id: batchId },
+    })
+
+    if (!existingBatch) {
+      return NextResponse.json({ error: 'Batch not found' }, { status: 404 })
+    }
+
+    const hasSupplierInput =
+      data.supplier_name !== undefined || data.supplier_id !== undefined
+    const supplierId = hasSupplierInput
+      ? await resolveSupplierId(data)
+      : existingBatch.supplier_id
+
+    const updatedBatch = await prisma.batch.update({
+      where: { id: batchId },
+      data: {
+        batch_number: data.batch_number ?? existingBatch.batch_number,
+        expiry_date: data.expiry_date ? new Date(data.expiry_date) : existingBatch.expiry_date,
+        supplier_id: supplierId,
+        cost_price: data.cost_price !== undefined && data.cost_price !== null ? Number(data.cost_price) : existingBatch.cost_price,
+        selling_price: data.selling_price !== undefined && data.selling_price !== null ? Number(data.selling_price) : existingBatch.selling_price,
+        notes: data.notes !== undefined ? (data.notes || null) : existingBatch.notes,
+      },
+    })
+
+    await syncMedicineFromBatches(updatedBatch.medicine_id)
+
+    return NextResponse.json(updatedBatch)
+  } catch (error) {
+    console.error('Error updating batch:', error)
+    return NextResponse.json({ error: 'Failed to update batch' }, { status: 500 })
+  }
+}
+
+export async function DELETE(
+  _request: NextRequest,
+  { params }: { params: { id: string } }
+) {
+  try {
+    const batchId = parseBatchId(params.id)
+    if (!batchId) {
+      return NextResponse.json({ error: 'Invalid batch id' }, { status: 400 })
+    }
+
+    const existingBatch = await prisma.batch.findUnique({
+      where: { id: batchId },
+    })
+
+    if (!existingBatch) {
+      return NextResponse.json({ error: 'Batch not found' }, { status: 404 })
+    }
+
+    await prisma.batch.update({
+      where: { id: batchId },
+      data: {
+        is_active: false,
+      },
+    })
+
+    await syncMedicineFromBatches(existingBatch.medicine_id)
+
+    return NextResponse.json({ success: true })
+  } catch (error) {
+    console.error('Error deleting batch:', error)
+    return NextResponse.json({ error: 'Failed to delete batch' }, { status: 500 })
+  }
+}

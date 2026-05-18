@@ -1,0 +1,120 @@
+import { prisma } from '@/lib/prisma'
+import { NextRequest, NextResponse } from 'next/server'
+import { MAX_STOCK_QUANTITY, parseIntegerInRange } from '@/lib/validation'
+
+export async function GET() {
+  try {
+    const batches = await prisma.batch.findMany({
+      where: { is_active: true },
+      include: {
+        medicine: {
+          select: {
+            id: true,
+            medicine_name: true,
+            generic_name: true,
+            generic_names: true,
+            product_type: true,
+            category: true,
+            classification: true,
+            cost_price: true,
+            selling_price: true,
+            quantity_in_stock: true,
+            expiry_date: true,
+          },
+        },
+        supplier: { select: { supplier_name: true } },
+      },
+      orderBy: { expiry_date: 'asc' },
+    })
+
+    return NextResponse.json(batches)
+  } catch (error) {
+    console.error('Error fetching batches:', error)
+    return NextResponse.json({ error: 'Failed to fetch batches' }, { status: 500 })
+  }
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const data = await request.json()
+    const quantityReceived = parseIntegerInRange(data.quantity_received, 'Quantity received', { min: 1 })
+    if ('error' in quantityReceived) {
+      return NextResponse.json({ error: quantityReceived.error }, { status: 400 })
+    }
+
+    let supplierId = null
+    if (data.supplier_name && data.supplier_name.trim()) {
+      const supplierName = data.supplier_name.trim()
+      const existingSupplier = await prisma.supplier.findFirst({
+        where: { supplier_name: supplierName },
+      })
+
+      const supplier = existingSupplier ?? await prisma.supplier.create({
+        data: {
+          supplier_name: supplierName,
+        },
+      })
+
+      supplierId = supplier.id
+    }
+    
+    if (data.supplier_id) {
+      supplierId = data.supplier_id
+    }
+
+    const existingQuantity = await prisma.batch.aggregate({
+      where: { medicine_id: data.medicine_id, is_active: true },
+      _sum: { quantity_remaining: true },
+    })
+    const nextQuantity = (existingQuantity._sum.quantity_remaining || 0) + quantityReceived.value
+
+    if (nextQuantity > MAX_STOCK_QUANTITY) {
+      return NextResponse.json(
+        {
+          error: `Total stock would become ${nextQuantity.toLocaleString()}, above the ${MAX_STOCK_QUANTITY.toLocaleString()} limit.`,
+        },
+        { status: 400 }
+      )
+    }
+
+    const batch = await prisma.batch.create({
+      data: {
+        medicine_id: data.medicine_id,
+        batch_number: data.batch_number,
+        expiry_date: new Date(data.expiry_date),
+        supplier_id: supplierId || data.supplier_id || null,
+        cost_price: data.cost_price ?? 0,
+        selling_price: data.selling_price ?? 0,
+        quantity_received: quantityReceived.value,
+        quantity_remaining: quantityReceived.value,
+        notes: data.notes || null,
+      },
+    })
+
+    // Update medicine's total quantity and latest expiry
+    const totalQuantity = await prisma.batch.aggregate({
+      where: { medicine_id: data.medicine_id, is_active: true },
+      _sum: { quantity_remaining: true },
+    })
+
+    const latestBatch = await prisma.batch.findFirst({
+      where: { medicine_id: data.medicine_id, is_active: true },
+      orderBy: { expiry_date: 'desc' },
+    })
+
+    await prisma.medicine.update({
+      where: { id: data.medicine_id },
+      data: {
+        quantity_in_stock: totalQuantity._sum.quantity_remaining || 0,
+        expiry_date: latestBatch?.expiry_date || new Date(),
+        cost_price: data.cost_price ?? 0,
+        selling_price: data.selling_price ?? 0,
+      },
+    })
+
+    return NextResponse.json(batch)
+  } catch (error) {
+    console.error('Error creating batch:', error)
+    return NextResponse.json({ error: 'Failed to create batch' }, { status: 500 })
+  }
+}

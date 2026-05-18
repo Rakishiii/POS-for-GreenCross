@@ -7,6 +7,7 @@ async function getSale(id: number) {
   const sale = await prisma.sale.findUnique({
     where: { id },
     include: {
+      user: true,
       items: {
         include: {
           medicine: true,
@@ -115,7 +116,7 @@ export default async function ReceiptPage({ params }: { params: { id: string } }
             </div>
             <div>
               <div className="text-slate-600">Sold by</div>
-              <div className="font-semibold">{sale.pharmacist_name}</div>
+              <div className="font-semibold">{sale.user?.name || sale.pharmacist_name}</div>
             </div>
             <hr className="border-dashed" />
             <div className="space-y-1 text-slate-500">

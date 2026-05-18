@@ -1,10 +1,12 @@
 import { prisma } from '@/lib/prisma'
 import { NextRequest, NextResponse } from 'next/server'
+import { Prisma } from '@prisma/client'
 
 export async function GET() {
   try {
     const sales = await prisma.sale.findMany({
       include: {
+        user: true,
         items: {
           include: {
             medicine: true
@@ -22,7 +24,7 @@ export async function GET() {
       discountAmount: sale.discount_amount,
       finalAmount: sale.final_amount,
       paymentMethod: sale.payment_method,
-      pharmacistName: sale.pharmacist_name,
+      pharmacistName: sale.user?.name || sale.pharmacist_name,
       createdAt: sale.sale_date,
       items: sale.items.map(item => ({
         id: item.id,
@@ -43,46 +45,51 @@ export async function POST(request: NextRequest) {
   try {
     const data = await request.json()
 
-    // Validate stock for all items
-    for (const item of data.items) {
-      const medicine = await prisma.medicine.findUnique({
-        where: { id: item.medicine_id },
-      })
+    const clientId = typeof data.client_id === 'string' && data.client_id.trim() ? data.client_id.trim() : null
 
-      if (!medicine) {
-        return NextResponse.json(
-          { error: `Medicine with ID ${item.medicine_id} not found` },
-          { status: 400 }
-        )
-      }
-
-      // Check expiry
-      if (new Date(medicine.expiry_date) < new Date()) {
-        return NextResponse.json(
-          { error: `${medicine.medicine_name} has expired` },
-          { status: 400 }
-        )
-      }
-
-      // Check stock
-      if (medicine.quantity_in_stock < item.quantity) {
-        return NextResponse.json(
-          { error: `Insufficient stock for ${medicine.medicine_name}` },
-          { status: 400 }
-        )
+    // If client provided an idempotency key, ignore duplicate submissions
+    if (clientId) {
+      const existing = await prisma.sale.findUnique({ where: { client_id: clientId } })
+      if (existing) {
+        return NextResponse.json({ success: true, saleId: existing.id })
       }
     }
 
-    // Create sale with items in transaction
-    const sale = await prisma.$transaction(async (tx) => {
-      // Create the sale
+    // Create sale with items in a transaction and validate stock inside the transaction
+    let sale
+    try {
+      sale = await prisma.$transaction(async (tx) => {
+      const linkedUser = data.user_id
+        ? await tx.user.findUnique({ where: { id: Number(data.user_id) } })
+        : null
+
+      // Re-check availability for each item within the transaction
+      for (const item of data.items) {
+        const medicine = await tx.medicine.findUnique({ where: { id: item.medicine_id } })
+
+        if (!medicine) {
+          throw new Error(`Medicine with ID ${item.medicine_id} not found`)
+        }
+
+        if (new Date(medicine.expiry_date) < new Date()) {
+          throw new Error(`${medicine.medicine_name} has expired`)
+        }
+
+        if (medicine.quantity_in_stock < item.quantity) {
+          throw new Error(`Insufficient stock for ${medicine.medicine_name}`)
+        }
+      }
+
+      // Create the sale (store client_id when provided)
       const newSale = await tx.sale.create({
         data: {
           total_amount: data.total_amount,
           discount_amount: data.discount_amount,
           final_amount: data.final_amount,
           payment_method: data.payment_method,
-          pharmacist_name: data.pharmacist_name || 'Unknown',
+          pharmacist_name: linkedUser?.name || data.pharmacist_name || 'Unknown',
+          user_id: linkedUser?.id || null,
+          client_id: clientId,
         },
       })
 
@@ -109,11 +116,25 @@ export async function POST(request: NextRequest) {
       }
 
       return newSale
-    })
+      })
+    } catch (err) {
+      // Handle unique constraint race on client_id (idempotency)
+      if (
+        err instanceof Prisma.PrismaClientKnownRequestError &&
+        (err as any).code === 'P2002' &&
+        clientId
+      ) {
+        const existing = await prisma.sale.findUnique({ where: { client_id: clientId } })
+        if (existing) {
+          return NextResponse.json({ success: true, saleId: existing.id })
+        }
+      }
 
+      throw err
+    }
     return NextResponse.json({ success: true, saleId: sale.id })
   } catch (error) {
     console.error('Sale error:', error)
-    return NextResponse.json({ error: 'Failed to complete sale' }, { status: 500 })
+    return NextResponse.json({ error: (error as Error).message || 'Failed to complete sale' }, { status: 500 })
   }
 }

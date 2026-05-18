@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { getStoredUser, type SessionUser } from '@/lib/session'
 
 interface AuditLog {
   id: number
@@ -16,10 +17,10 @@ export default function AuditLogPage() {
   const [logs, setLogs] = useState<AuditLog[]>([])
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState<'ALL' | 'EDIT' | 'DELETE'>('ALL')
-  const [isBoss, setIsBoss] = useState(false)
-  const [bossPassword, setBossPassword] = useState('')
+  const [currentUser, setCurrentUser] = useState<SessionUser | null>(null)
 
   useEffect(() => {
+    setCurrentUser(getStoredUser())
     fetchLogs()
   }, [])
 
@@ -35,27 +36,11 @@ export default function AuditLogPage() {
     }
   }
 
-  function handleBossLogin() {
-    if (!bossPassword) {
-      alert('Enter boss password')
-      return
-    }
-    if (bossPassword !== 'boss123') {
-      alert('Wrong password')
-      setBossPassword('')
-      return
-    }
-    setIsBoss(true)
-    setBossPassword('')
-  }
-
-  function handleBossLogout() {
-    setIsBoss(false)
-  }
+  const canManage = ['Manager', 'Admin'].includes(currentUser?.role || '')
 
   async function deleteLog(id: number) {
-    if (!isBoss) {
-      alert('Boss access required')
+    if (!canManage) {
+      alert('Manager or Admin access required')
       return
     }
     if (!confirm('Delete this audit log?')) return
@@ -73,8 +58,8 @@ export default function AuditLogPage() {
   }
 
   async function clearAllLogs() {
-    if (!isBoss) {
-      alert('Boss access required')
+    if (!canManage) {
+      alert('Manager or Admin access required')
       return
     }
     if (!confirm('Delete all audit logs? This cannot be undone.')) return
@@ -148,44 +133,21 @@ export default function AuditLogPage() {
         <p className="mt-1 text-sm text-slate-600">Track medicine and sales changes over time</p>
       </div>
 
-      {!isBoss ? (
+      {!canManage ? (
         <div className="card mb-4 border-emerald-200/80 bg-gradient-to-r from-white to-emerald-50/80 p-3.5 sm:p-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-emerald-700">
-                Restricted Actions
-              </p>
-              <p className="mt-1 text-sm font-medium text-slate-700">
-                Boss access is required for deleting logs.
-              </p>
-            </div>
-
-            <div className="flex w-full max-w-md gap-2">
-              <input
-                type="password"
-                placeholder="Boss password"
-                value={bossPassword}
-                onChange={(e) => setBossPassword(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleBossLogin()}
-                className="input-field flex-1 bg-white/95"
-              />
-              <button onClick={handleBossLogin} className="btn-primary min-w-[88px]">
-                Login
-              </button>
-            </div>
-          </div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-emerald-700">
+            Read Only
+          </p>
+          <p className="mt-1 text-sm font-medium text-slate-700">
+            Sign in as Manager or Admin to delete audit logs.
+          </p>
         </div>
       ) : (
         <div className="card mb-4 flex flex-wrap items-center justify-between gap-2 border-emerald-200 bg-emerald-50/60 p-3">
-          <p className="text-sm font-semibold text-emerald-900">Boss mode enabled</p>
-          <div className="flex gap-2">
-            <button onClick={clearAllLogs} className="btn-secondary">
-              Clear All
-            </button>
-            <button onClick={handleBossLogout} className="btn-danger">
-              Logout
-            </button>
-          </div>
+          <p className="text-sm font-semibold text-emerald-900">Manager/Admin mode enabled</p>
+          <button onClick={clearAllLogs} className="btn-secondary">
+            Clear All
+          </button>
         </div>
       )}
 
@@ -243,7 +205,7 @@ export default function AuditLogPage() {
                     <div>{new Date(log.timestamp).toLocaleDateString('en-PH')}</div>
                     <div>{new Date(log.timestamp).toLocaleTimeString('en-PH')}</div>
                   </div>
-                  {isBoss && (
+                  {canManage && (
                     <button onClick={() => deleteLog(log.id)} className="btn-danger">
                       Delete
                     </button>

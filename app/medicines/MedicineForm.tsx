@@ -1,46 +1,317 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { FormEvent, useState } from 'react'
+import { FormEvent, useState, useEffect } from 'react'
+import { MAX_STOCK_QUANTITY } from '@/lib/validation'
 
 type Medicine = {
   id: number
   medicine_name: string
-  generic_name: string
+  generic_name?: string | null
+  generic_names?: string[] | string | null
   dosage_form: string
   strength: string
+  category: string
+  classification: string
+  product_type: string
+  cost_price: number
   selling_price: number
   quantity_in_stock: number
   expiry_date: Date
   reorder_level: number
   requires_prescription: boolean
+  supplier_id: number | null
+}
+
+type Supplier = {
+  id: number
+  supplier_name: string
+}
+
+// Predefined options for easy selection
+const PRODUCT_TYPES = ['Medicine', 'Perfume', 'Skincare', 'Supplement', 'Other']
+
+const CATEGORIES_BY_TYPE: Record<string, string[]> = {
+  Medicine: [
+    'Pain Reliever',
+    'Antibiotic',
+    'Antihistamine',
+    'Cold & Cough',
+    'Fever Reducer',
+    'Antacid',
+    'Laxative',
+    'Vitamins & Supplements',
+    'Antibiotic Ointment',
+    'Decongestant',
+    'Sleep Aid',
+    'Digestive',
+    'Allergy',
+  ],
+  Perfume: ['Perfume', 'Cologne', 'Body Spray'],
+  Skincare: ['Skincare', 'Body Care', 'Hair Care', 'Moisturizer', 'Cleanser'],
+  Supplement: ['Vitamins & Supplements', 'Minerals', 'Herbal Supplements'],
+  Other: ['Other'],
+}
+
+const DOSAGE_FORMS = ['Tablet', 'Capsule', 'Syrup', 'Suspension', 'Injection', 'Cream', 'Drops', 'Powder', 'Liquid', 'Spray', 'Lotion']
+
+const STRENGTH_PRESETS = ['None', '250mg', '500mg', '1000mg', '100mg', '200mg', '5mL', '10mL', '2.5mg', '10mg', '25mg', '50mg']
+
+const CLASSIFICATIONS = ['Generic', 'Branded']
+
+function getDefaultCategory(type: string) {
+  const categories = CATEGORIES_BY_TYPE[type] || CATEGORIES_BY_TYPE['Other']
+  return categories[0] || ''
 }
 
 export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
   const router = useRouter()
   const [loading, setLoading] = useState(false)
+  const [suppliers, setSuppliers] = useState<Supplier[]>([])
+  const [productType, setProductType] = useState(medicine?.product_type || 'Medicine')
+  
+  // Toast notification state
+  const [toast, setToast] = useState<{ type: 'error' | 'success'; message: string } | null>(null)
+
+  const showToast = (type: 'error' | 'success', message: string) => {
+    setToast({ type, message })
+    if (type === 'success') {
+      setTimeout(() => setToast(null), 3000)
+    }
+  }
+
+  // Get available categories for current product type
+  const availableCategories = CATEGORIES_BY_TYPE[productType] || CATEGORIES_BY_TYPE['Other']
+
+  const [classification, setClassification] = useState(medicine?.classification || 'Generic')
+  const [category, setCategory] = useState(
+    medicine?.category || getDefaultCategory(productType)
+  )
+  const [dosageForm, setDosageForm] = useState(medicine?.dosage_form || '')
+  const [strength, setStrength] = useState(medicine?.strength || '')
+
+  // Generic names (support multiple)
+  const [genericNames, setGenericNames] = useState<string[]>(() => {
+    if (!medicine) return []
+    if (Array.isArray((medicine as any).generic_names)) return (medicine as any).generic_names
+    if (medicine.generic_name) return medicine.generic_name.split(',').map(s => s.trim()).filter(Boolean)
+    return []
+  })
+  const [newGeneric, setNewGeneric] = useState('')
+
+  const [showCategoryOther, setShowCategoryOther] = useState(
+    medicine && !availableCategories.includes(medicine.category)
+  )
+  const [showFormOther, setShowFormOther] = useState(
+    medicine && !DOSAGE_FORMS.includes(medicine.dosage_form)
+  )
+  const [showStrengthOther, setShowStrengthOther] = useState(
+    medicine && !STRENGTH_PRESETS.includes(medicine.strength)
+  )
+
+  const [categoryOther, setCategoryOther] = useState(
+    medicine && !availableCategories.includes(medicine.category) ? medicine.category : ''
+  )
+  const [formOther, setFormOther] = useState(
+    medicine && !DOSAGE_FORMS.includes(medicine.dosage_form) ? medicine.dosage_form : ''
+  )
+  const [strengthOther, setStrengthOther] = useState(
+    medicine && !STRENGTH_PRESETS.includes(medicine.strength) ? medicine.strength : ''
+  )
+
+  // Derived state
+  const isMedicineProduct = productType === 'Medicine'
+
+  useEffect(() => {
+    // Fetch suppliers
+    async function fetchSuppliers() {
+      try {
+        const response = await fetch('/api/suppliers')
+        const data = await response.json()
+        setSuppliers(data)
+      } catch (error) {
+        console.error('Error fetching suppliers:', error)
+      }
+    }
+    fetchSuppliers()
+  }, [])
+
+  useEffect(() => {
+    if (medicine) return
+
+    // Reset fields when product type changes
+    const defaultCat = getDefaultCategory(productType)
+    setCategory(defaultCat)
+    setClassification('Generic')
+    setDosageForm('')
+    setStrength('')
+    setCategoryOther('')
+    setFormOther('')
+    setStrengthOther('')
+    setShowCategoryOther(false)
+    setShowFormOther(false)
+    setShowStrengthOther(false)
+  }, [productType, medicine])
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setLoading(true)
 
     const formData = new FormData(e.currentTarget)
+
+    // For non-medicine products, use simplified validation
+    if (productType !== 'Medicine') {
+      const productName = formData.get('medicine_name') as string
+      const sellingPrice = formData.get('selling_price') as string
+      const quantity = formData.get('quantity_in_stock') as string
+      const reorderLevel = formData.get('reorder_level') as string
+      const expiryDate = formData.get('expiry_date') as string
+
+      if (!productName.trim()) {
+        showToast('error', 'Please enter a product name')
+        setLoading(false)
+        return
+      }
+      if (!sellingPrice || isNaN(parseFloat(sellingPrice))) {
+        showToast('error', 'Please enter a valid selling price')
+        setLoading(false)
+        return
+      }
+      if (!quantity || isNaN(parseInt(quantity))) {
+        showToast('error', 'Please enter a valid quantity')
+        setLoading(false)
+        return
+      }
+      if (!reorderLevel || isNaN(parseInt(reorderLevel))) {
+        showToast('error', 'Please enter a valid reorder level')
+        setLoading(false)
+        return
+      }
+      if (!expiryDate) {
+        showToast('error', 'Please select an expiry date')
+        setLoading(false)
+        return
+      }
+
+      const parsedQuantity = Number(quantity)
+      const parsedReorderLevel = Number(reorderLevel)
+
+      if (!Number.isInteger(parsedQuantity) || parsedQuantity < 0 || parsedQuantity > MAX_STOCK_QUANTITY) {
+        showToast('error', `Quantity must be between 0 and ${MAX_STOCK_QUANTITY.toLocaleString()}`)
+        setLoading(false)
+        return
+      }
+
+      if (!Number.isInteger(parsedReorderLevel) || parsedReorderLevel < 0 || parsedReorderLevel > MAX_STOCK_QUANTITY) {
+        showToast('error', `Reorder level must be between 0 and ${MAX_STOCK_QUANTITY.toLocaleString()}`)
+        setLoading(false)
+        return
+      }
+
+      const data = {
+        medicine_name: productName,
+        generic_name: null,
+        dosage_form: 'N/A',
+        strength: 'N/A',
+        category: category || 'Other',
+        classification: 'N/A',
+        product_type: productType,
+        cost_price: parseFloat(formData.get('cost_price') as string) || 0,
+        selling_price: parseFloat(sellingPrice),
+        quantity_in_stock: parsedQuantity,
+        expiry_date: expiryDate,
+        reorder_level: parsedReorderLevel,
+        requires_prescription: false,
+        supplier_name: formData.get('supplier_name') as string,
+      }
+
+      try {
+        const url = medicine ? `/api/medicines/${medicine.id}` : '/api/medicines'
+        const method = medicine ? 'PUT' : 'POST'
+        const res = await fetch(url, {
+          method,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data),
+        })
+
+        if (res.ok) {
+          showToast('success', 'Product saved successfully!')
+          setTimeout(() => {
+            router.push('/medicines')
+            router.refresh()
+          }, 500)
+        } else {
+          const errorData = await res.json().catch(() => ({}))
+          showToast('error', errorData.error || 'Failed to save product')
+        }
+      } catch (error) {
+        console.error('Error:', error)
+        showToast('error', 'Error saving product. Please try again.')
+      } finally {
+        setLoading(false)
+      }
+      return
+    }
+
+    // For medicines, use detailed validation
+    const finalCategory = category === 'OTHER' ? categoryOther : category
+    const finalForm = dosageForm === 'OTHER' ? formOther : dosageForm
+    const finalStrength = strength === 'OTHER' ? strengthOther : strength
+
+    if (!finalCategory.trim()) {
+      showToast('error', 'Please select or enter a category')
+      setLoading(false)
+      return
+    }
+    if (!finalForm.trim()) {
+      showToast('error', 'Please select or enter a dosage form')
+      setLoading(false)
+      return
+    }
+    if (!finalStrength.trim()) {
+      showToast('error', 'Please select a strength')
+      setLoading(false)
+      return
+    }
+
+    const stockInput = formData.get('quantity_in_stock') as string
+    const reorderInput = formData.get('reorder_level') as string
+    const parsedQuantity = Number(stockInput)
+    const parsedReorderLevel = Number(reorderInput)
+
+    if (!Number.isInteger(parsedQuantity) || parsedQuantity < 0 || parsedQuantity > MAX_STOCK_QUANTITY) {
+      showToast('error', `Quantity must be between 0 and ${MAX_STOCK_QUANTITY.toLocaleString()}`)
+      setLoading(false)
+      return
+    }
+
+    if (!Number.isInteger(parsedReorderLevel) || parsedReorderLevel < 0 || parsedReorderLevel > MAX_STOCK_QUANTITY) {
+      showToast('error', `Reorder level must be between 0 and ${MAX_STOCK_QUANTITY.toLocaleString()}`)
+      setLoading(false)
+      return
+    }
+
     const data = {
       medicine_name: formData.get('medicine_name') as string,
       generic_name: formData.get('generic_name') as string,
-      dosage_form: formData.get('dosage_form') as string,
-      strength: formData.get('strength') as string,
+      generic_names: genericNames,
+      dosage_form: finalForm,
+      strength: finalStrength,
+      category: finalCategory,
+      classification,
+      product_type: 'Medicine',
+      cost_price: parseFloat(formData.get('cost_price') as string) || 0,
       selling_price: parseFloat(formData.get('selling_price') as string),
-      quantity_in_stock: parseInt(formData.get('quantity_in_stock') as string),
-      expiry_date: new Date(formData.get('expiry_date') as string),
-      reorder_level: parseInt(formData.get('reorder_level') as string),
-      requires_prescription: formData.get('requires_prescription') === 'on',
+      quantity_in_stock: parsedQuantity,
+      expiry_date: formData.get('expiry_date') as string,
+      reorder_level: parsedReorderLevel,
+      requires_prescription: formData.get('requires_prescription') === 'yes',
+      supplier_name: formData.get('supplier_name') as string,
     }
 
     try {
       const url = medicine ? `/api/medicines/${medicine.id}` : '/api/medicines'
       const method = medicine ? 'PUT' : 'POST'
-
       const res = await fetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
@@ -48,13 +319,18 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
       })
 
       if (res.ok) {
-        router.push('/medicines')
-        router.refresh()
+        showToast('success', 'Medicine saved successfully!')
+        setTimeout(() => {
+          router.push('/medicines')
+          router.refresh()
+        }, 500)
       } else {
-        alert('Failed to save medicine')
+        const errorData = await res.json().catch(() => ({}))
+        showToast('error', errorData.error || 'Failed to save medicine')
       }
-    } catch {
-      alert('Error saving medicine')
+    } catch (error) {
+      console.error('Error:', error)
+      showToast('error', 'Error saving medicine. Please try again.')
     } finally {
       setLoading(false)
     }
@@ -63,128 +339,376 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
   const defaultDate = medicine ? new Date(medicine.expiry_date).toISOString().split('T')[0] : ''
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <div>
-          <label className="mb-1 block text-sm font-medium text-slate-700">Medicine Name</label>
-          <input
-            type="text"
-            name="medicine_name"
-            defaultValue={medicine?.medicine_name}
-            required
-            className="input-field"
-          />
+    <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
+      <section className="rounded-2xl border border-emerald-100 bg-emerald-50/50 p-4 sm:p-5">
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-700">Step 1</p>
+        <h2 className="mt-1 text-lg font-semibold text-slate-900">Choose the product type</h2>
+        <p className="mt-1 text-sm text-slate-600">
+          Medicines have more fields. Other products only need name, price, and stock.
+        </p>
+
+        <div className="mt-4 grid grid-cols-2 gap-2 md:grid-cols-5">
+          {PRODUCT_TYPES.map((type) => (
+            <label
+              key={type}
+              className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2.5 transition ${
+                productType === type
+                  ? 'border-emerald-300 bg-white shadow-sm'
+                  : 'border-slate-200 bg-white hover:bg-slate-50'
+              }`}
+            >
+              <input
+                type="radio"
+                name="product_type"
+                value={type}
+                checked={productType === type}
+                onChange={(e) => setProductType(e.target.value)}
+                className="h-4 w-4"
+              />
+              <span className="text-sm font-medium text-slate-700">{type}</span>
+            </label>
+          ))}
         </div>
+      </section>
 
-        <div>
-          <label className="mb-1 block text-sm font-medium text-slate-700">Generic Name</label>
-          <input
-            type="text"
-            name="generic_name"
-            defaultValue={medicine?.generic_name}
-            required
-            className="input-field"
-          />
+      <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-700">Step 2</p>
+        <h2 className="mt-1 text-lg font-semibold text-slate-900">Basic details</h2>
+        <p className="mt-1 text-sm text-slate-600">Keep the name simple so staff can find it quickly later.</p>
+
+        <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700">Product Name *</label>
+            <input
+              type="text"
+              name="medicine_name"
+              placeholder={productType === 'Medicine' ? 'e.g. Biogesic, Tempra' : 'e.g. Lavender Perfume, Moisturizer'}
+              defaultValue={medicine?.medicine_name}
+              required
+              className="input-field"
+            />
+          </div>
+
+          {isMedicineProduct && (
+            <div>
+              <label className="mb-1 block text-sm font-medium text-slate-700">Generic Name *</label>
+              <div className="flex flex-col gap-2">
+                <div className="flex gap-2 items-center">
+                  <input
+                    type="text"
+                    name="generic_name_input"
+                    placeholder="Add generic name and press Add"
+                    value={newGeneric}
+                    onChange={(e) => setNewGeneric(e.target.value)}
+                    className="input-field flex-1"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const v = newGeneric.trim()
+                      if (!v) return
+                      if (!genericNames.includes(v)) setGenericNames(prev => [...prev, v])
+                      setNewGeneric('')
+                    }}
+                    className="btn-primary"
+                  >
+                    Add
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {genericNames.length === 0 && (
+                    <p className="text-sm text-slate-500">No generic names added yet.</p>
+                  )}
+                  {genericNames.map((g, i) => (
+                    <span key={i} className="inline-flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1 text-sm">
+                      <span>{g}</span>
+                      <button type="button" onClick={() => setGenericNames(prev => prev.filter(x => x !== g))} className="text-red-500 font-bold">×</button>
+                    </span>
+                  ))}
+                </div>
+                {/* Hidden input to include first generic for backward compatibility */}
+                <input type="hidden" name="generic_name" value={genericNames[0] ?? ''} />
+              </div>
+            </div>
+          )}
+
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700">Supplier (Optional)</label>
+            <input
+              type="text"
+              name="supplier_name"
+              placeholder="e.g. ABC Pharma, XYZ Distributors"
+              defaultValue={medicine?.supplier_id ? suppliers.find(s => s.id === medicine.supplier_id)?.supplier_name || '' : ''}
+              className="input-field"
+            />
+            <p className="mt-1 text-xs text-slate-500">Type where you buy this from</p>
+          </div>
         </div>
+      </section>
 
-        <div>
-          <label className="mb-1 block text-sm font-medium text-slate-700">Dosage Form</label>
-          <select
-            name="dosage_form"
-            defaultValue={medicine?.dosage_form}
-            required
-            className="input-field"
-          >
-            <option value="">Select form</option>
-            <option value="Tablet">Tablet</option>
-            <option value="Capsule">Capsule</option>
-            <option value="Syrup">Syrup</option>
-            <option value="Injection">Injection</option>
-            <option value="Cream">Cream</option>
-            <option value="Drops">Drops</option>
-          </select>
+      {isMedicineProduct && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-700">Step 3</p>
+          <h2 className="mt-1 text-lg font-semibold text-slate-900">Medicine classification</h2>
+          <p className="mt-1 text-sm text-slate-600">How is this medicine categorized?</p>
+
+          <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-sm font-medium text-slate-700">Classification *</label>
+              <select
+                name="classification"
+                value={classification}
+                onChange={(e) => setClassification(e.target.value)}
+                className="input-field"
+              >
+                {CLASSIFICATIONS.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-sm font-medium text-slate-700">Category *</label>
+              <select
+                name="category"
+                value={category}
+                onChange={(e) => {
+                  setCategory(e.target.value)
+                  setShowCategoryOther(e.target.value === 'OTHER')
+                }}
+                className="input-field"
+              >
+                <option value="">Select category</option>
+                {availableCategories.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+                <option value="OTHER">Other (specify below)</option>
+              </select>
+              {showCategoryOther && (
+                <input
+                  type="text"
+                  placeholder="Enter category"
+                  value={categoryOther}
+                  onChange={(e) => setCategoryOther(e.target.value)}
+                  className="input-field mt-2"
+                />
+              )}
+            </div>
+
+            <div>
+              <label className="mb-1 block text-sm font-medium text-slate-700">Dosage Form *</label>
+              <select
+                name="dosage_form"
+                value={dosageForm}
+                onChange={(e) => {
+                  setDosageForm(e.target.value)
+                  setShowFormOther(e.target.value === 'OTHER')
+                }}
+                className="input-field"
+              >
+                <option value="">Select form</option>
+                {DOSAGE_FORMS.map((form) => (
+                  <option key={form} value={form}>
+                    {form}
+                  </option>
+                ))}
+                <option value="OTHER">Other (specify below)</option>
+              </select>
+              {showFormOther && (
+                <input
+                  type="text"
+                  placeholder="e.g. Lotion, Spray"
+                  value={formOther}
+                  onChange={(e) => setFormOther(e.target.value)}
+                  className="input-field mt-2"
+                />
+              )}
+            </div>
+
+            <div>
+              <label className="mb-1 block text-sm font-medium text-slate-700">Strength / Size *</label>
+              <select
+                name="strength"
+                value={strength}
+                onChange={(e) => {
+                  setStrength(e.target.value)
+                  setShowStrengthOther(e.target.value === 'OTHER')
+                }}
+                className="input-field"
+              >
+                <option value="">Select strength</option>
+                {STRENGTH_PRESETS.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+                <option value="OTHER">Other (specify below)</option>
+              </select>
+              {showStrengthOther && (
+                <input
+                  type="text"
+                  placeholder="e.g. 750mg, 15mL, 2%"
+                  value={strengthOther}
+                  onChange={(e) => setStrengthOther(e.target.value)}
+                  className="input-field mt-2"
+                />
+              )}
+            </div>
+          </div>
+        </section>
+      )}
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-700">Step {isMedicineProduct ? '4' : '3'}</p>
+        <h2 className="mt-1 text-lg font-semibold text-slate-900">Pricing and stock</h2>
+        <p className="mt-1 text-sm text-slate-600">These are the fields staff usually enter every time.</p>
+
+        <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700">Cost Price (₱)</label>
+            <input
+              type="number"
+              name="cost_price"
+              step="0.01"
+              min="0"
+              placeholder="Cost from supplier"
+              defaultValue={medicine?.cost_price}
+              className="input-field"
+            />
+            <p className="mt-1 text-xs text-slate-500">Optional - for profit reports</p>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700">Selling Price (₱) *</label>
+            <input
+              type="number"
+              name="selling_price"
+              step="0.01"
+              min="0"
+              placeholder="Price to customer"
+              defaultValue={medicine?.selling_price}
+              required
+              className="input-field"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700">Quantity in Stock *</label>
+            <input
+              type="number"
+              name="quantity_in_stock"
+              min="0"
+              max={MAX_STOCK_QUANTITY}
+              placeholder="Current stock"
+              defaultValue={medicine?.quantity_in_stock}
+              required
+              className="input-field"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700">Reorder Level *</label>
+            <input
+              type="number"
+              name="reorder_level"
+              min="0"
+              max={MAX_STOCK_QUANTITY}
+              placeholder="Alert when stock drops below"
+              defaultValue={medicine?.reorder_level}
+              required
+              className="input-field"
+            />
+            <p className="mt-1 text-xs text-slate-500">You'll be alerted to reorder</p>
+          </div>
+
+          <div className="md:col-span-2">
+            <label className="mb-1 block text-sm font-medium text-slate-700">Expiry Date *</label>
+            <input
+              type="date"
+              name="expiry_date"
+              defaultValue={defaultDate}
+              required
+              className="input-field"
+            />
+          </div>
         </div>
+      </section>
 
-        <div>
-          <label className="mb-1 block text-sm font-medium text-slate-700">Strength</label>
-          <input
-            type="text"
-            name="strength"
-            placeholder="e.g. 500mg"
-            defaultValue={medicine?.strength}
-            required
-            className="input-field"
-          />
-        </div>
+      {isMedicineProduct && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-700">Step 5</p>
+          <h2 className="mt-1 text-lg font-semibold text-slate-900">Prescription requirement</h2>
+          <p className="mt-1 text-sm text-slate-600">Does this medicine require a prescription?</p>
+          <div className="mt-4 grid gap-2 sm:grid-cols-2">
+            <label className="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2.5 hover:bg-slate-50">
+              <input
+                type="radio"
+                name="requires_prescription"
+                value="no"
+                defaultChecked={!medicine?.requires_prescription}
+                className="h-4 w-4"
+              />
+              <span className="text-sm text-slate-700">No Prescription Needed</span>
+            </label>
+            <label className="flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2.5 hover:bg-slate-50">
+              <input
+                type="radio"
+                name="requires_prescription"
+                value="yes"
+                defaultChecked={medicine?.requires_prescription}
+                className="h-4 w-4"
+              />
+              <span className="text-sm text-slate-700">Requires Prescription</span>
+            </label>
+          </div>
+        </section>
+      )}
 
-        <div>
-          <label className="mb-1 block text-sm font-medium text-slate-700">Selling Price</label>
-          <input
-            type="number"
-            name="selling_price"
-            step="0.01"
-            min="0"
-            defaultValue={medicine?.selling_price}
-            required
-            className="input-field"
-          />
-        </div>
-
-        <div>
-          <label className="mb-1 block text-sm font-medium text-slate-700">Quantity in Stock</label>
-          <input
-            type="number"
-            name="quantity_in_stock"
-            min="0"
-            defaultValue={medicine?.quantity_in_stock}
-            required
-            className="input-field"
-          />
-        </div>
-
-        <div>
-          <label className="mb-1 block text-sm font-medium text-slate-700">Expiry Date</label>
-          <input
-            type="date"
-            name="expiry_date"
-            defaultValue={defaultDate}
-            required
-            className="input-field"
-          />
-        </div>
-
-        <div>
-          <label className="mb-1 block text-sm font-medium text-slate-700">Reorder Level</label>
-          <input
-            type="number"
-            name="reorder_level"
-            min="0"
-            defaultValue={medicine?.reorder_level}
-            required
-            className="input-field"
-          />
-        </div>
-      </div>
-
-      <label className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-        <input
-          type="checkbox"
-          name="requires_prescription"
-          id="requires_prescription"
-          defaultChecked={medicine?.requires_prescription}
-          className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-        />
-        <span className="text-sm text-slate-700">Requires prescription</span>
-      </label>
-
-      <div className="flex flex-wrap gap-2">
-        <button type="submit" disabled={loading} className="btn-primary disabled:cursor-not-allowed disabled:opacity-60">
-          {loading ? 'Saving...' : medicine ? 'Update Medicine' : 'Add Medicine'}
+      <div className="flex flex-col gap-2 border-t border-slate-200 pt-4 sm:flex-row">
+        <button
+          type="submit"
+          disabled={loading}
+          className="btn-primary w-full justify-center disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+        >
+          {loading ? 'Saving...' : medicine ? 'Update Product' : 'Add Product'}
         </button>
-        <button type="button" onClick={() => router.back()} className="btn-secondary">
+        <button type="button" onClick={() => router.back()} className="btn-secondary w-full justify-center sm:w-auto">
           Cancel
         </button>
       </div>
+
+      {toast && (
+        <div
+          className={`fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 rounded-lg px-6 py-4 shadow-2xl flex items-center gap-3 max-w-sm animate-in fade-in z-50 ${
+            toast.type === 'error'
+              ? 'bg-red-50 border border-red-200'
+              : 'bg-emerald-50 border border-emerald-200'
+          }`}
+        >
+          <div
+            className={`h-6 w-6 rounded-full flex items-center justify-center text-white text-sm font-bold flex-shrink-0 ${
+              toast.type === 'error' ? 'bg-red-500' : 'bg-emerald-500'
+            }`}
+          >
+            {toast.type === 'error' ? '!' : '✓'}
+          </div>
+          <p className={`text-sm font-medium ${toast.type === 'error' ? 'text-red-700' : 'text-emerald-700'}`}>
+            {toast.message}
+          </p>
+          {toast.type === 'error' && (
+            <button
+              onClick={() => setToast(null)}
+              className="ml-auto text-red-400 hover:text-red-600 font-bold flex-shrink-0"
+            >
+              ×
+            </button>
+          )}
+        </div>
+      )}
     </form>
   )
 }

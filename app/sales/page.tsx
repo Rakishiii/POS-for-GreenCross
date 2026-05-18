@@ -1,6 +1,7 @@
-'use client'
+ 'use client'
 
 import { useEffect, useState } from 'react'
+import { getStoredUser, type SessionUser } from '@/lib/session'
 
 interface SaleItem {
   id: string | number
@@ -23,12 +24,12 @@ interface Sale {
 export default function SalesPage() {
   const [sales, setSales] = useState<Sale[]>([])
   const [loading, setLoading] = useState(true)
-  const [adminPassword, setAdminPassword] = useState('')
-  const [isAdmin, setIsAdmin] = useState(false)
+  const [currentUser, setCurrentUser] = useState<SessionUser | null>(null)
   const [editingId, setEditingId] = useState<string | number | null>(null)
   const [editedQuantities, setEditedQuantities] = useState<Record<string, number>>({})
 
   useEffect(() => {
+    setCurrentUser(getStoredUser())
     fetchSales()
   }, [])
 
@@ -46,35 +47,11 @@ export default function SalesPage() {
     }
   }
 
-  function checkAdmin() {
-    if (!adminPassword) {
-      alert('Enter boss password')
-      return false
-    }
-    if (adminPassword !== 'boss123') {
-      alert('Wrong password')
-      setAdminPassword('')
-      return false
-    }
-    return true
-  }
-
-  function handleAdminLogin() {
-    if (checkAdmin()) {
-      setIsAdmin(true)
-      setAdminPassword('')
-    }
-  }
-
-  function handleAdminLogout() {
-    setIsAdmin(false)
-    setEditingId(null)
-    setEditedQuantities({})
-  }
+  const canManage = ['Manager', 'Admin'].includes(currentUser?.role || '')
 
   async function deleteSale(id: string | number) {
-    if (!isAdmin) {
-      alert('Admin access required')
+    if (!canManage) {
+      alert('Manager or Admin access required')
       return
     }
     if (!confirm('Delete this sale permanently? This cannot be undone.')) return
@@ -92,8 +69,8 @@ export default function SalesPage() {
   }
 
   async function saveEdit(saleId: string | number) {
-    if (!isAdmin) {
-      alert('Admin access required')
+    if (!canManage) {
+      alert('Manager or Admin access required')
       return
     }
 
@@ -127,39 +104,18 @@ export default function SalesPage() {
         <p className="mt-1 text-sm text-slate-600">View and manage transactions</p>
       </div>
 
-      {!isAdmin ? (
+      {!canManage ? (
         <div className="card mb-4 border-emerald-200/80 bg-gradient-to-r from-white to-emerald-50/80 p-3.5 sm:p-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-emerald-700">
-                Restricted Actions
-              </p>
-              <p className="mt-1 text-sm font-medium text-slate-700">
-                Boss access is required for edit and delete actions.
-              </p>
-            </div>
-
-            <div className="flex w-full max-w-md gap-2">
-              <input
-                type="password"
-                placeholder="Boss password"
-                value={adminPassword}
-                onChange={(e) => setAdminPassword(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleAdminLogin()}
-                className="input-field flex-1 bg-white/95"
-              />
-              <button onClick={handleAdminLogin} className="btn-primary min-w-[88px]">
-                Login
-              </button>
-            </div>
-          </div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-emerald-700">
+            Read Only
+          </p>
+          <p className="mt-1 text-sm font-medium text-slate-700">
+            Sign in as Manager or Admin to edit and delete sales.
+          </p>
         </div>
       ) : (
         <div className="card mb-4 flex items-center justify-between border-emerald-200 bg-emerald-50/60 p-3">
-          <p className="text-sm font-semibold text-emerald-900">Boss mode enabled</p>
-          <button onClick={handleAdminLogout} className="btn-danger">
-            Logout
-          </button>
+          <p className="text-sm font-semibold text-emerald-900">Manager/Admin mode enabled</p>
         </div>
       )}
 
@@ -185,7 +141,7 @@ export default function SalesPage() {
                   </p>
                 </div>
 
-                {isAdmin && (
+                {canManage && (
                   <div className="flex gap-2">
                     <button
                       onClick={() => {
@@ -234,7 +190,7 @@ export default function SalesPage() {
                         <tr key={item.id} className="border-b border-slate-100 last:border-b-0">
                           <td className="px-3 py-2 text-slate-800">{item.medicineName}</td>
                           <td className="px-3 py-2 text-center">
-                            {editingId === sale.id && isAdmin ? (
+                            {editingId === sale.id && canManage ? (
                               <input
                                 type="number"
                                 min="1"

@@ -7,14 +7,20 @@ import DeleteButton from './DeleteButton'
 type Medicine = {
   id: number
   medicine_name: string
-  generic_name: string
+  generic_name: string | null
+  generic_names?: string[] | string | null
   dosage_form: string
   strength: string
+  category: string
+  classification: string
+  product_type: string
+  cost_price: number
   selling_price: number
   quantity_in_stock: number
   expiry_date: Date
   reorder_level: number
   requires_prescription: boolean
+  supplier_id: number | null
 }
 
 export default function MedicinesSearch({
@@ -27,51 +33,166 @@ export default function MedicinesSearch({
   onUpdate: () => void
 }) {
   const [searchQuery, setSearchQuery] = useState('')
+  const [productTypeFilter, setProductTypeFilter] = useState('All')
+  const [classificationFilter, setClassificationFilter] = useState('All')
+  const [categoryFilter, setCategoryFilter] = useState('All')
   const now = new Date()
 
-  const filteredMedicines = useMemo(() => {
-    if (!searchQuery.trim()) {
-      return medicines
-    }
+  const categories = useMemo(
+    () => Array.from(new Set(medicines.map((medicine) => medicine.category))).sort(),
+    [medicines]
+  )
 
+  const getGenericDisplay = (medicine: Medicine) => {
+    if (Array.isArray(medicine.generic_names)) {
+      return medicine.generic_names.filter(Boolean).join(', ')
+    }
+    if (typeof medicine.generic_names === 'string' && medicine.generic_names.trim()) {
+      try {
+        const parsed = JSON.parse(medicine.generic_names)
+        if (Array.isArray(parsed)) return parsed.filter(Boolean).join(', ')
+      } catch {
+        return medicine.generic_names
+      }
+    }
+    return medicine.generic_name || ''
+  }
+
+  const filteredMedicines = useMemo(() => {
     const lowerQuery = searchQuery.toLowerCase()
-    return medicines.filter(
-      (med) =>
+    return medicines.filter((med) => {
+      const matchesSearch =
+        !searchQuery.trim() ||
         med.medicine_name.toLowerCase().includes(lowerQuery) ||
-        med.generic_name.toLowerCase().includes(lowerQuery)
-    )
-  }, [searchQuery, medicines])
+        (med.generic_name && med.generic_name.toLowerCase().includes(lowerQuery)) ||
+        (Array.isArray(med.generic_names)
+          ? med.generic_names.some((value) => value.toLowerCase().includes(lowerQuery))
+          : typeof med.generic_names === 'string' && med.generic_names.trim()
+            ? med.generic_names.toLowerCase().includes(lowerQuery)
+            : false) ||
+        med.category.toLowerCase().includes(lowerQuery) ||
+        med.product_type.toLowerCase().includes(lowerQuery)
+
+      const matchesProductType =
+        productTypeFilter === 'All' || med.product_type === productTypeFilter
+
+      const matchesClassification =
+        classificationFilter === 'All' || med.classification === classificationFilter
+
+      const matchesCategory = categoryFilter === 'All' || med.category === categoryFilter
+
+      return matchesSearch && matchesProductType && matchesClassification && matchesCategory
+    })
+  }, [searchQuery, medicines, productTypeFilter, classificationFilter, categoryFilter])
 
   const formatCurrency = (value: number) =>
     new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(value)
 
   return (
     <div>
-      <div className="mb-3">
-        <input
-          type="text"
-          placeholder="Search medicine or generic name"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          className="input-field"
-        />
-        {searchQuery && (
-          <p className="mt-2 text-xs text-slate-500">
+      <div className="mb-4 rounded-xl border border-slate-200 bg-white p-3 sm:p-4">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+          <div>
+            <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+              Search
+            </label>
+            <input
+              type="text"
+              placeholder="Search medicine, generic, category..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="input-field"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+              Product Type
+            </label>
+            <select
+              value={productTypeFilter}
+              onChange={(e) => setProductTypeFilter(e.target.value)}
+              className="input-field"
+            >
+              <option value="All">All types</option>
+              <option value="Medicine">Medicine</option>
+              <option value="Perfume">Perfume</option>
+              <option value="Skincare">Skincare</option>
+              <option value="Supplement">Supplement</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+              Classification
+            </label>
+            <select
+              value={classificationFilter}
+              onChange={(e) => setClassificationFilter(e.target.value)}
+              className="input-field"
+            >
+              <option value="All">All classifications</option>
+              <option value="Generic">Generic</option>
+              <option value="Branded">Branded</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+              Category / Illness
+            </label>
+            <select
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              className="input-field"
+            >
+              <option value="All">All categories</option>
+              {categories.map((category) => (
+                <option key={category} value={category}>
+                  {category}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-slate-500">
             {filteredMedicines.length} result{filteredMedicines.length !== 1 ? 's' : ''}
           </p>
-        )}
+          <button
+            type="button"
+            onClick={() => {
+              setSearchQuery('')
+              setProductTypeFilter('All')
+              setClassificationFilter('All')
+              setCategoryFilter('All')
+            }}
+            className="text-xs font-semibold text-emerald-700 hover:text-emerald-800"
+          >
+            Clear filters
+          </button>
+        </div>
       </div>
 
       <div className="card overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[860px] divide-y divide-slate-200">
+        {/* Desktop: Table View */}
+        <div className="hidden overflow-x-auto md:block">
+          <table className="w-full divide-y divide-slate-200">
             <thead className="bg-slate-50">
               <tr>
                 <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
-                  Medicine
+                  Brand
                 </th>
                 <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
-                  Generic
+                  Type
+                </th>
+                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
+                  Category
+                </th>
+                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
+                  Class
                 </th>
                 <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
                   Form
@@ -101,8 +222,8 @@ export default function MedicinesSearch({
             <tbody className="divide-y divide-slate-200 bg-white">
               {filteredMedicines.length === 0 ? (
                 <tr>
-                  <td colSpan={isAdmin ? 9 : 8} className="px-3 py-8 text-center text-sm text-slate-500">
-                    {searchQuery ? 'No medicines match your search.' : 'No medicines available.'}
+                  <td colSpan={isAdmin ? 11 : 10} className="px-3 py-8 text-center text-sm text-slate-500">
+                    {searchQuery ? 'No items match your search.' : 'No items available.'}
                   </td>
                 </tr>
               ) : (
@@ -115,7 +236,25 @@ export default function MedicinesSearch({
                       <td className="px-3 py-2 text-sm font-medium text-slate-900">
                         {medicine.medicine_name}
                       </td>
-                      <td className="px-3 py-2 text-sm text-slate-600">{medicine.generic_name}</td>
+                      <td className="px-3 py-2 text-sm">
+                        <span className={`rounded px-1.5 py-0.5 text-xs font-semibold ${
+                          medicine.product_type === 'Medicine'
+                            ? 'bg-green-100 text-green-700'
+                            : 'bg-purple-100 text-purple-700'
+                        }`}>
+                          {medicine.product_type}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2 text-sm text-slate-600">{medicine.category}</td>
+                      <td className="px-3 py-2 text-sm">
+                        <span className={`rounded px-1.5 py-0.5 text-xs font-semibold ${
+                          medicine.classification === 'Generic' 
+                            ? 'bg-blue-100 text-blue-700' 
+                            : 'bg-purple-100 text-purple-700'
+                        }`}>
+                          {medicine.classification}
+                        </span>
+                      </td>
                       <td className="px-3 py-2 text-sm text-slate-600">{medicine.dosage_form}</td>
                       <td className="px-3 py-2 text-sm text-slate-600">{medicine.strength}</td>
                       <td className="px-3 py-2 text-sm font-semibold text-emerald-700">
@@ -168,6 +307,92 @@ export default function MedicinesSearch({
               )}
             </tbody>
           </table>
+        </div>
+
+        {/* Mobile: Card View */}
+        <div className="space-y-2 md:hidden">
+          {filteredMedicines.length === 0 ? (
+            <div className="px-4 py-8 text-center text-sm text-slate-500">
+              {searchQuery ? 'No items match your search.' : 'No items available.'}
+            </div>
+          ) : (
+            filteredMedicines.map((medicine) => {
+              const isExpired = new Date(medicine.expiry_date) < now
+              const isLowStock = medicine.quantity_in_stock <= medicine.reorder_level
+
+              return (
+                <div key={medicine.id} className="border-b border-slate-200 px-3 py-3 last:border-b-0">
+                  <div className="mb-2">
+                    <p className="text-sm font-semibold text-slate-900">{medicine.medicine_name}</p>
+                    {getGenericDisplay(medicine) && <p className="text-xs text-slate-500">{getGenericDisplay(medicine)}</p>}
+                  </div>
+
+                  <div className="mb-2 flex flex-wrap gap-1">
+                    <span className={`rounded px-1.5 py-0.5 text-xs font-semibold ${
+                      medicine.product_type === 'Medicine'
+                        ? 'bg-green-100 text-green-700'
+                        : 'bg-purple-100 text-purple-700'
+                    }`}>
+                      {medicine.product_type}
+                    </span>
+                    <span className={`rounded px-1.5 py-0.5 text-xs font-semibold ${
+                      medicine.classification === 'Generic' 
+                        ? 'bg-blue-100 text-blue-700' 
+                        : 'bg-purple-100 text-purple-700'
+                    }`}>
+                      {medicine.classification}
+                    </span>
+                  </div>
+
+                  <div className="mb-2 grid grid-cols-2 gap-2 text-xs">
+                    <div className="rounded bg-slate-50 p-2">
+                      <p className="text-slate-600">Category</p>
+                      <p className="font-medium text-slate-900">{medicine.category}</p>
+                    </div>
+                    <div className="rounded bg-slate-50 p-2">
+                      <p className="text-slate-600">Strength</p>
+                      <p className="font-medium text-slate-900">{medicine.strength}</p>
+                    </div>
+                    <div className="rounded bg-slate-50 p-2">
+                      <p className="text-slate-600">Price</p>
+                      <p className="font-semibold text-emerald-700">{formatCurrency(medicine.selling_price)}</p>
+                    </div>
+                    <div className="rounded bg-slate-50 p-2">
+                      <p className="text-slate-600">Stock</p>
+                      <p className="font-semibold text-slate-900">{medicine.quantity_in_stock}</p>
+                    </div>
+                  </div>
+
+                  <div className="mb-2 flex flex-wrap gap-1">
+                    {isExpired && (
+                      <span className="badge-status bg-red-100 text-red-700">Expired</span>
+                    )}
+                    {isLowStock && !isExpired && (
+                      <span className="badge-status bg-amber-100 text-amber-700">Low stock</span>
+                    )}
+                    {medicine.requires_prescription && (
+                      <span className="badge-status bg-emerald-100 text-emerald-700">Rx</span>
+                    )}
+                    {!isExpired && !isLowStock && !medicine.requires_prescription && (
+                      <span className="badge-status bg-green-100 text-green-700">OK</span>
+                    )}
+                  </div>
+
+                  {isAdmin && (
+                    <div className="flex gap-2">
+                      <Link
+                        href={`/medicines/edit/${medicine.id}`}
+                        className="flex-1 rounded-md bg-emerald-50 px-3 py-2 text-center text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+                      >
+                        Edit
+                      </Link>
+                      <DeleteButton id={medicine.id} onDelete={onUpdate} />
+                    </div>
+                  )}
+                </div>
+              )
+            })
+          )}
         </div>
       </div>
     </div>

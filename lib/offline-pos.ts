@@ -3,7 +3,8 @@
 export type OfflineMedicine = {
   id: number
   medicine_name: string
-  generic_name: string
+  generic_name?: string | null
+  generic_names?: string[] | string | null
   dosage_form: string
   strength: string
   selling_price: number
@@ -19,12 +20,16 @@ export type SalePayload = {
   final_amount: number
   payment_method: string
   pharmacist_name: string
+  user_id?: number
   items: Array<{
     medicine_id: number
     quantity: number
     price: number
   }>
 }
+
+// Include optional client_id for idempotency when syncing queued sales
+export type SalePayloadWithClient = SalePayload & { client_id?: string }
 
 type QueuedSale = {
   id: string
@@ -142,6 +147,8 @@ export async function cacheMedicines(medicines: OfflineMedicine[]) {
   if (!isBrowser()) return
 
   await withStore<void>(MEDICINES_STORE, 'readwrite', async (store) => {
+    // clear existing cached medicines to avoid stale entries
+    try { store.clear() } catch (e) { /* ignore */ }
     for (const medicine of medicines) {
       store.put(medicine)
     }
@@ -157,11 +164,28 @@ export async function searchCachedMedicines(query: string) {
 
   const lowerQuery = query.toLowerCase()
 
-  return medicines.filter(
-    (medicine) =>
-      medicine.medicine_name.toLowerCase().includes(lowerQuery) ||
-      medicine.generic_name.toLowerCase().includes(lowerQuery)
-  )
+  return medicines.filter((medicine) => {
+    const name = (medicine.medicine_name || '').toString().toLowerCase()
+    const generic = (medicine.generic_name || '').toString().toLowerCase()
+    const genericNames = Array.isArray(medicine.generic_names)
+      ? medicine.generic_names
+      : typeof medicine.generic_names === 'string' && medicine.generic_names.trim()
+        ? (() => {
+            try {
+              const parsed = JSON.parse(medicine.generic_names as string)
+              return Array.isArray(parsed) ? parsed : [medicine.generic_names as string]
+            } catch {
+              return (medicine.generic_names as string).split(',').map((value) => value.trim()).filter(Boolean)
+            }
+          })()
+        : []
+
+    return (
+      name.includes(lowerQuery) ||
+      generic.includes(lowerQuery) ||
+      genericNames.some((value) => (value || '').toString().toLowerCase().includes(lowerQuery))
+    )
+  })
 }
 
 export async function applySaleToMedicineCache(payload: SalePayload) {
@@ -222,10 +246,11 @@ export async function syncQueuedSales(): Promise<SyncResult> {
 
     for (const queuedSale of orderedQueue) {
       try {
+        const body: SalePayloadWithClient = { ...queuedSale.payload, client_id: queuedSale.id }
         const response = await fetch('/api/sales', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(queuedSale.payload),
+          body: JSON.stringify(body),
         })
 
         if (!response.ok) {

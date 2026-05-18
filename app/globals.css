@@ -11,6 +11,8 @@
     --text-muted: #475569;
     --brand: #0f766e;
     --brand-strong: #0f5f57;
+    --font-jakarta: "Segoe UI", Arial, sans-serif;
+    --font-space: "Segoe UI", Arial, sans-serif;
   }
 
   body {
@@ -37,7 +39,7 @@
   h2,
   h3 {
     font-family: var(--font-space), sans-serif;
-    letter-spacing: -0.015em;
+    letter-spacing: 0;
   }
 }
 

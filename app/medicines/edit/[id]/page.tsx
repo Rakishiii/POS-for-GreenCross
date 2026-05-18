@@ -11,6 +11,15 @@ async function getMedicine(id: number) {
     notFound()
   }
 
+  // parse generic_names JSON string if present (schema stores it as String in SQLite)
+  if (medicine && (medicine as any).generic_names && typeof (medicine as any).generic_names === 'string') {
+    try {
+      ;(medicine as any).generic_names = JSON.parse((medicine as any).generic_names)
+    } catch (e) {
+      ;(medicine as any).generic_names = null
+    }
+  }
+
   return medicine
 }
 
