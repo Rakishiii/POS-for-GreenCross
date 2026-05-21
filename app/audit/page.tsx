@@ -85,6 +85,18 @@ export default function AuditLogPage() {
       .trim()
   }
 
+  function formatActorLabel(value: string) {
+    if (!value) return 'Unknown'
+    if (value.includes('(')) return value
+
+    const normalized = value.toLowerCase()
+    if (normalized === 'pharmacist') return 'Pharmacist'
+    if (normalized === 'boss') return 'Admin'
+    if (normalized === 'admin') return 'Admin'
+    if (normalized === 'manager') return 'Manager'
+    return value
+  }
+
   function renderChanges(changesJson: string) {
     try {
       const changes = JSON.parse(changesJson)
@@ -195,7 +207,7 @@ export default function AuditLogPage() {
                       {log.action}
                     </span>
                     <span className="text-sm font-semibold text-slate-900">{log.medicine_name}</span>
-                    <span className="text-xs text-slate-500">by {log.user_type}</span>
+                    <span className="text-xs text-slate-500">by {formatActorLabel(log.user_type)}</span>
                   </div>
                   {renderChanges(log.changes)}
                 </div>

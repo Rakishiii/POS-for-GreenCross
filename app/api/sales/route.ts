@@ -2,6 +2,91 @@ import { prisma } from '@/lib/prisma'
 import { NextRequest, NextResponse } from 'next/server'
 import { Prisma } from '@prisma/client'
 
+type BatchStockRecord = {
+  id: number
+  quantity_remaining: number
+  quantity_received: number
+}
+
+async function getActiveBatchesForMedicine(tx: any, medicineId: number) {
+  return tx.batch.findMany({
+    where: {
+      medicine_id: medicineId,
+      is_active: true,
+      quantity_remaining: { gt: 0 },
+    },
+    orderBy: [{ expiry_date: 'asc' }, { id: 'asc' }],
+    select: {
+      id: true,
+      quantity_remaining: true,
+      quantity_received: true,
+    },
+  }) as Promise<BatchStockRecord[]>
+}
+
+async function consumeBatchStock(tx: any, medicineId: number, quantity: number) {
+  const batches = await getActiveBatchesForMedicine(tx, medicineId)
+  let remaining = quantity
+  let firstBatchId: number | null = null
+
+  for (const batch of batches) {
+    if (remaining <= 0) break
+
+    const take = Math.min(batch.quantity_remaining, remaining)
+    if (take <= 0) continue
+
+    if (firstBatchId === null) {
+      firstBatchId = batch.id
+    }
+
+    await tx.batch.update({
+      where: { id: batch.id },
+      data: {
+        quantity_remaining: {
+          decrement: take,
+        },
+      },
+    })
+
+    remaining -= take
+  }
+
+  if (remaining > 0) {
+    throw new Error('Insufficient batch stock')
+  }
+
+  return firstBatchId
+}
+
+async function restoreBatchStock(tx: any, medicineId: number, quantity: number) {
+  const batches = await getActiveBatchesForMedicine(tx, medicineId)
+  let remaining = quantity
+
+  for (const batch of batches) {
+    if (remaining <= 0) break
+
+    const availableSpace = batch.quantity_received - batch.quantity_remaining
+    if (availableSpace <= 0) continue
+
+    const restore = Math.min(availableSpace, remaining)
+
+    await tx.batch.update({
+      where: { id: batch.id },
+      data: {
+        quantity_remaining: {
+          increment: restore,
+        },
+      },
+    })
+
+    remaining -= restore
+  }
+
+  if (remaining > 0) {
+    throw new Error('Unable to restore batch stock')
+  }
+}
+
 export async function GET() {
   try {
     const sales = await prisma.sale.findMany({
@@ -65,7 +150,15 @@ export async function POST(request: NextRequest) {
 
       // Re-check availability for each item within the transaction
       for (const item of data.items) {
-        const medicine = await tx.medicine.findUnique({ where: { id: item.medicine_id } })
+        const medicine = await tx.medicine.findUnique({
+          where: { id: item.medicine_id },
+          include: {
+            batches: {
+              where: { is_active: true },
+              select: { quantity_remaining: true },
+            },
+          },
+        })
 
         if (!medicine) {
           throw new Error(`Medicine with ID ${item.medicine_id} not found`)
@@ -77,6 +170,15 @@ export async function POST(request: NextRequest) {
 
         if (medicine.quantity_in_stock < item.quantity) {
           throw new Error(`Insufficient stock for ${medicine.medicine_name}`)
+        }
+
+        const availableBatchStock = medicine.batches.reduce(
+          (sum, batch) => sum + batch.quantity_remaining,
+          0
+        )
+
+        if (availableBatchStock < item.quantity) {
+          throw new Error(`Insufficient batch stock for ${medicine.medicine_name}`)
         }
       }
 
@@ -95,10 +197,13 @@ export async function POST(request: NextRequest) {
 
       // Create sale items and update stock
       for (const item of data.items) {
+        const batchId = await consumeBatchStock(tx, item.medicine_id, item.quantity)
+
         await tx.saleItem.create({
           data: {
             sale_id: newSale.id,
             medicine_id: item.medicine_id,
+            batch_id: batchId,
             quantity: item.quantity,
             price: item.price,
           },

@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { FormEvent, useState, useEffect } from 'react'
 import { MAX_STOCK_QUANTITY } from '@/lib/validation'
+import { getStoredUser } from '@/lib/session'
 
 type Medicine = {
   id: number
@@ -122,6 +123,16 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
   // Derived state
   const isMedicineProduct = productType === 'Medicine'
 
+  const buildAuditHeaders = () => {
+    const user = getStoredUser()
+    if (!user) return {}
+
+    return {
+      'x-actor-name': user.name,
+      'x-actor-role': user.role,
+    }
+  }
+
   useEffect(() => {
     // Fetch suppliers
     async function fetchSuppliers() {
@@ -230,7 +241,10 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
         const method = medicine ? 'PUT' : 'POST'
         const res = await fetch(url, {
           method,
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            ...buildAuditHeaders(),
+          },
           body: JSON.stringify(data),
         })
 
@@ -314,7 +328,10 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
       const method = medicine ? 'PUT' : 'POST'
       const res = await fetch(url, {
         method,
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...buildAuditHeaders(),
+        },
         body: JSON.stringify(data),
       })
 

@@ -26,6 +26,8 @@ export default function AddBatchForm() {
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
+  const [medicineSearch, setMedicineSearch] = useState('')
+  const [showMedicineSuggestions, setShowMedicineSuggestions] = useState(false)
   const [supplierSearch, setSupplierSearch] = useState('')
   const [showSupplierSuggestions, setShowSupplierSuggestions] = useState(false)
 
@@ -51,6 +53,20 @@ export default function AddBatchForm() {
       selling_price: prev.selling_price || String(selectedMedicine.selling_price ?? 0),
       expiry_date: prev.expiry_date || (selectedMedicine.expiry_date ? selectedMedicine.expiry_date.slice(0, 10) : ''),
     }))
+  }, [formData.medicine_id, medicines])
+
+  useEffect(() => {
+    if (!formData.medicine_id) {
+      setMedicineSearch('')
+      return
+    }
+
+    const selectedMedicine = medicines.find((medicine) => medicine.id === parseInt(formData.medicine_id))
+    if (!selectedMedicine) return
+
+    setMedicineSearch(
+      `${selectedMedicine.medicine_name} (Stock: ${selectedMedicine.quantity_in_stock}, Price: ₱${selectedMedicine.selling_price.toFixed(2)})`
+    )
   }, [formData.medicine_id, medicines])
 
   useEffect(() => {
@@ -86,6 +102,41 @@ export default function AddBatchForm() {
       [name]: value,
     }))
   }
+
+  const handleMedicineSearch = (value: string) => {
+    setMedicineSearch(value)
+    setFormData((prev) => ({
+      ...prev,
+      medicine_id: '',
+    }))
+    setShowMedicineSuggestions(value.trim().length > 0)
+  }
+
+  const handleMedicineSelect = (medicine: Medicine) => {
+    setFormData((prev) => ({
+      ...prev,
+      medicine_id: String(medicine.id),
+    }))
+    setMedicineSearch(
+      `${medicine.medicine_name} (Stock: ${medicine.quantity_in_stock}, Price: ₱${medicine.selling_price.toFixed(2)})`
+    )
+    setShowMedicineSuggestions(false)
+  }
+
+  const filteredMedicines = medicines.filter((medicine) => {
+    const query = medicineSearch.trim().toLowerCase()
+    if (!query) return true
+
+    const searchable = [
+      medicine.medicine_name,
+      String(medicine.quantity_in_stock),
+      medicine.cost_price.toString(),
+      medicine.selling_price.toString(),
+      medicine.expiry_date,
+    ]
+
+    return searchable.some((value) => value.toLowerCase().includes(query))
+  })
 
   const handleSupplierSearch = (value: string) => {
     setSupplierSearch(value)
@@ -190,21 +241,43 @@ export default function AddBatchForm() {
           <label htmlFor="medicine_id" className="block text-sm font-semibold text-slate-900">
             Medicine <span className="text-red-600">*</span>
           </label>
-          <select
-            id="medicine_id"
-            name="medicine_id"
-            value={formData.medicine_id}
-            onChange={handleChange}
-            required
-            className="input-field mt-1"
-          >
-            <option value="">-- Select a medicine --</option>
-            {medicines.map((med) => (
-              <option key={med.id} value={med.id}>
-                {med.medicine_name} (Stock: {med.quantity_in_stock}, Price: ₱{med.selling_price.toFixed(2)})
-              </option>
-            ))}
-          </select>
+          <div className="relative mt-1">
+            <input
+              id="medicine_id"
+              type="text"
+              value={medicineSearch}
+              onChange={(e) => handleMedicineSearch(e.target.value)}
+              onFocus={() => medicineSearch.trim() && setShowMedicineSuggestions(true)}
+              placeholder="Search medicine by name, stock, price, or expiry..."
+              autoComplete="off"
+              className="input-field w-full"
+            />
+            <input type="hidden" name="medicine_id" value={formData.medicine_id} required />
+            {showMedicineSuggestions && (
+              <div className="absolute left-0 right-0 top-full z-20 mt-1 max-h-64 overflow-auto rounded-lg border border-slate-200 bg-white shadow-lg">
+                {filteredMedicines.length > 0 ? (
+                  filteredMedicines.map((med) => (
+                    <button
+                      key={med.id}
+                      type="button"
+                      onClick={() => handleMedicineSelect(med)}
+                      className="w-full border-b border-slate-100 px-3 py-2 text-left text-sm hover:bg-slate-50 last:border-b-0"
+                    >
+                      <span className="block font-medium text-slate-900">{med.medicine_name}</span>
+                      <span className="block text-xs text-slate-500">
+                        Stock: {med.quantity_in_stock} | Price: ₱{med.selling_price.toFixed(2)} | Expiry: {med.expiry_date ? new Date(med.expiry_date).toLocaleDateString('en-PH') : 'N/A'}
+                      </span>
+                    </button>
+                  ))
+                ) : (
+                  <div className="px-3 py-2 text-sm text-slate-500">No matching medicines found.</div>
+                )}
+              </div>
+            )}
+          </div>
+          {!formData.medicine_id && medicineSearch.trim() && (
+            <p className="mt-1 text-xs text-amber-700">Pick one of the matching medicines above. Freeform entry is disabled.</p>
+          )}
         </div>
 
         {/* Supplier Selection */}

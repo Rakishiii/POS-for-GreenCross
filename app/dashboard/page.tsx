@@ -11,55 +11,97 @@ async function getDashboardData() {
   startOfWeek.setDate(now.getDate() - now.getDay())
   startOfWeek.setHours(0, 0, 0, 0)
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1)
+  const nearExpiryThreshold = new Date(now)
+  nearExpiryThreshold.setMonth(nearExpiryThreshold.getMonth() + 2)
 
-  const salesToday = await prisma.sale.aggregate({
-    where: {
-      sale_date: {
-        gte: startOfToday,
+  const [salesToday, salesWeek, salesMonth, nearExpiryMedicines, activeMedicines] = await Promise.all([
+    prisma.sale.aggregate({
+      where: {
+        sale_date: {
+          gte: startOfToday,
+        },
       },
-    },
-    _sum: {
-      final_amount: true,
-    },
-    _count: true,
-  })
+      _sum: {
+        final_amount: true,
+      },
+      _count: true,
+    }),
+    prisma.sale.aggregate({
+      where: {
+        sale_date: {
+          gte: startOfWeek,
+        },
+      },
+      _sum: {
+        final_amount: true,
+      },
+    }),
+    prisma.sale.aggregate({
+      where: {
+        sale_date: {
+          gte: startOfMonth,
+        },
+      },
+      _sum: {
+        final_amount: true,
+      },
+    }),
+    prisma.medicine.findMany({
+      where: {
+        is_active: true,
+        expiry_date: {
+          gte: now,
+          lte: nearExpiryThreshold,
+        },
+      },
+      orderBy: [{ expiry_date: 'asc' }, { medicine_name: 'asc' }],
+      take: 10,
+      select: {
+        id: true,
+        medicine_name: true,
+        quantity_in_stock: true,
+        reorder_level: true,
+        expiry_date: true,
+        supplier: {
+          select: {
+            supplier_name: true,
+          },
+        },
+      },
+    }),
+    prisma.medicine.findMany({
+      where: {
+        is_active: true,
+      },
+      orderBy: [{ medicine_name: 'asc' }],
+      select: {
+        id: true,
+        medicine_name: true,
+        quantity_in_stock: true,
+        reorder_level: true,
+        expiry_date: true,
+        supplier: {
+          select: {
+            supplier_name: true,
+          },
+        },
+      },
+    }),
+  ])
 
-  const salesWeek = await prisma.sale.aggregate({
-    where: {
-      sale_date: {
-        gte: startOfWeek,
-      },
-    },
-    _sum: {
-      final_amount: true,
-    },
-  })
-
-  const salesMonth = await prisma.sale.aggregate({
-    where: {
-      sale_date: {
-        gte: startOfMonth,
-      },
-    },
-    _sum: {
-      final_amount: true,
-    },
-  })
-
-  const lowStock = await prisma.medicine.count({
-    where: {
-      quantity_in_stock: {
-        lte: prisma.medicine.fields.reorder_level,
-      },
-    },
-  })
+  const lowStockMedicines = activeMedicines
+    .filter((medicine) => medicine.quantity_in_stock <= medicine.reorder_level)
+    .sort((a, b) => a.quantity_in_stock - b.quantity_in_stock || a.medicine_name.localeCompare(b.medicine_name))
+    .slice(0, 10)
 
   return {
     salesToday: salesToday._sum.final_amount || 0,
     transactionsToday: salesToday._count || 0,
     salesWeek: salesWeek._sum.final_amount || 0,
     salesMonth: salesMonth._sum.final_amount || 0,
-    lowStockCount: lowStock,
+    lowStockCount: lowStockMedicines.length,
+    nearExpiryMedicines,
+    lowStockMedicines,
   }
 }
 
@@ -67,6 +109,12 @@ export default async function DashboardPage() {
   const data = await getDashboardData()
   const formatCurrency = (value: number) =>
     new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(value)
+  const formatDate = (value: string | Date) =>
+    new Date(value).toLocaleDateString('en-PH', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    })
   const averageSaleToday =
     data.transactionsToday > 0 ? data.salesToday / data.transactionsToday : 0
 
@@ -127,6 +175,86 @@ export default async function DashboardPage() {
           <p className="mt-2 text-3xl font-semibold text-amber-700">{data.lowStockCount}</p>
           <p className="mt-1 text-xs text-slate-500">At or below reorder level</p>
         </div>
+      </div>
+
+      <div className="grid gap-4 xl:grid-cols-2">
+        <section className="card overflow-hidden border-slate-200 bg-white">
+          <div className="border-b border-slate-200 px-4 py-3">
+            <h2 className="text-base font-semibold text-slate-900">Near Expiry Medicines</h2>
+            <p className="mt-1 text-xs text-slate-500">Medicines expiring within the next 2 months</p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-left text-sm">
+              <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th className="px-4 py-3">Medicine</th>
+                  <th className="px-4 py-3">Supplier</th>
+                  <th className="px-4 py-3">Stock</th>
+                  <th className="px-4 py-3">Reorder Level</th>
+                  <th className="px-4 py-3">Expiry Date</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 bg-white">
+                {data.nearExpiryMedicines.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-4 py-6 text-center text-sm text-slate-500">
+                      No medicines are expiring within the next 2 months.
+                    </td>
+                  </tr>
+                ) : (
+                  data.nearExpiryMedicines.map((medicine) => (
+                    <tr key={medicine.id} className="hover:bg-slate-50">
+                      <td className="px-4 py-3 font-medium text-slate-900">{medicine.medicine_name}</td>
+                      <td className="px-4 py-3 text-slate-600">{medicine.supplier?.supplier_name || 'N/A'}</td>
+                      <td className="px-4 py-3 text-slate-700">{medicine.quantity_in_stock}</td>
+                      <td className="px-4 py-3 text-slate-700">{medicine.reorder_level}</td>
+                      <td className="px-4 py-3 text-slate-700">{formatDate(medicine.expiry_date)}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section className="card overflow-hidden border-slate-200 bg-white">
+          <div className="border-b border-slate-200 px-4 py-3">
+            <h2 className="text-base font-semibold text-slate-900">Low Stock Medicines</h2>
+            <p className="mt-1 text-xs text-slate-500">Medicines with stock at or below the low-stock threshold</p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-left text-sm">
+              <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th className="px-4 py-3">Medicine</th>
+                  <th className="px-4 py-3">Supplier</th>
+                  <th className="px-4 py-3">Stock</th>
+                  <th className="px-4 py-3">Reorder Level</th>
+                  <th className="px-4 py-3">Expiry Date</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 bg-white">
+                {data.lowStockMedicines.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-4 py-6 text-center text-sm text-slate-500">
+                      No medicines are currently low in stock.
+                    </td>
+                  </tr>
+                ) : (
+                  data.lowStockMedicines.map((medicine) => (
+                    <tr key={medicine.id} className="hover:bg-slate-50">
+                      <td className="px-4 py-3 font-medium text-slate-900">{medicine.medicine_name}</td>
+                      <td className="px-4 py-3 text-slate-600">{medicine.supplier?.supplier_name || 'N/A'}</td>
+                      <td className="px-4 py-3 text-slate-700">{medicine.quantity_in_stock}</td>
+                      <td className="px-4 py-3 text-slate-700">{medicine.reorder_level}</td>
+                      <td className="px-4 py-3 text-slate-700">{formatDate(medicine.expiry_date)}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
       </div>
 
     </div>

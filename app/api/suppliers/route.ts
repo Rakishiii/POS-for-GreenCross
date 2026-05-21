@@ -1,6 +1,9 @@
 import { prisma } from '@/lib/prisma'
 import { NextRequest, NextResponse } from 'next/server'
 
+export const dynamic = 'force-dynamic'
+export const revalidate = 0
+
 export async function GET() {
   try {
     const suppliers = await prisma.supplier.findMany({
@@ -18,19 +21,41 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   try {
     const data = await request.json()
+    const supplierName = String(data.supplier_name ?? '').trim()
 
-    const supplier = await prisma.supplier.create({
-      data: {
-        supplier_name: data.supplier_name,
-        contact_number: data.contact_number || null,
-        email: data.email || null,
-        address: data.address || null,
-        notes: data.notes || null,
-      },
+    if (!supplierName) {
+      return NextResponse.json({ error: 'Supplier name is required' }, { status: 400 })
+    }
+
+    const existingSupplier = await prisma.supplier.findFirst({
+      where: { supplier_name: supplierName },
     })
+
+    const supplier = existingSupplier
+      ? await prisma.supplier.update({
+          where: { id: existingSupplier.id },
+          data: {
+            supplier_name: supplierName,
+            contact_number: data.contact_number || null,
+            email: data.email || null,
+            address: data.address || null,
+            notes: data.notes || null,
+            is_active: true,
+          },
+        })
+      : await prisma.supplier.create({
+          data: {
+            supplier_name: supplierName,
+            contact_number: data.contact_number || null,
+            email: data.email || null,
+            address: data.address || null,
+            notes: data.notes || null,
+          },
+        })
 
     return NextResponse.json(supplier)
   } catch (error) {
-    return NextResponse.json({ error: 'Failed to create supplier' }, { status: 500 })
+    console.error('Error saving supplier:', error)
+    return NextResponse.json({ error: 'Failed to save supplier' }, { status: 500 })
   }
 }

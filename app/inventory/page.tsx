@@ -20,6 +20,9 @@ type Medicine = {
   reorder_level: number
   requires_prescription: boolean
   supplier_id: number | null
+  supplier?: {
+    supplier_name: string
+  } | null
 }
 
 export default function InventoryPage() {

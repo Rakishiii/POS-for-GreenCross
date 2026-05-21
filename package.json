@@ -4,11 +4,12 @@
   "private": true,
   "scripts": {
     "dev": "next dev -H 0.0.0.0 -p 3000",
-    "prebuild": "prisma generate",
+    "prebuild": "node ./scripts/ensure-prisma-client.mjs",
     "build": "next build",
     "start": "next start -H 0.0.0.0 -p 3000",
     "lint": "next lint",
     "postinstall": "prisma generate",
+    "prisma:generate": "prisma generate",
     "backup:today": "node ./scripts/backup.mjs"
   },
   "dependencies": {

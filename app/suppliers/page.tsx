@@ -47,37 +47,6 @@ type Supplier = {
   batches: SupplierBatch[]
 }
 
-type BatchRecord = {
-  id: number
-  batch_number: string
-  expiry_date: string
-  cost_price: number
-  selling_price: number
-  quantity_received: number
-  quantity_remaining: number
-  notes: string | null
-  supplier_id: number | null
-  medicine_id: number
-  medicine: {
-    id: number
-    medicine_name: string
-    generic_name: string | null
-    generic_names?: string[] | string | null
-    product_type: string
-    category: string
-    classification: string
-    cost_price: number
-    selling_price: number
-    quantity_in_stock: number
-    expiry_date: string
-  }
-}
-
-type GenericNameSource = {
-  generic_name: string | null
-  generic_names?: string[] | string | null
-}
-
 function formatDate(value: string) {
   return new Date(value).toLocaleDateString('en-PH', {
     year: 'numeric',
@@ -97,47 +66,6 @@ function getGenericDisplay(medicine: SupplierMedicine) {
   return medicine.generic_name || 'N/A'
 }
 
-function normalizeGenericNames(medicine: GenericNameSource) {
-  if (Array.isArray(medicine.generic_names)) return medicine.generic_names
-  if (typeof medicine.generic_names === 'string' && medicine.generic_names.trim()) {
-    try {
-      const parsed = JSON.parse(medicine.generic_names)
-      if (Array.isArray(parsed)) return parsed
-    } catch {
-      return medicine.generic_names.split(',').map((value) => value.trim()).filter(Boolean)
-    }
-  }
-  if (medicine.generic_name) return [medicine.generic_name]
-  return []
-}
-
-function buildSuppliedProductSummary(batches: SupplierBatch[]) {
-  const byMedicine = new Map<number, SupplierMedicine>()
-
-  for (const batch of batches) {
-    const existing = byMedicine.get(batch.medicine.id)
-    const nearestExpiry =
-      existing?.nearest_expiry_date &&
-      new Date(existing.nearest_expiry_date).getTime() < new Date(batch.expiry_date).getTime()
-        ? existing.nearest_expiry_date
-        : batch.expiry_date
-
-    byMedicine.set(batch.medicine.id, {
-      ...batch.medicine,
-      batch_count: (existing?.batch_count ?? 0) + 1,
-      total_quantity_received:
-        (existing?.total_quantity_received ?? 0) + batch.quantity_received,
-      total_quantity_remaining:
-        (existing?.total_quantity_remaining ?? 0) + batch.quantity_remaining,
-      nearest_expiry_date: nearestExpiry,
-    })
-  }
-
-  return Array.from(byMedicine.values()).sort((a, b) =>
-    a.medicine_name.localeCompare(b.medicine_name)
-  )
-}
-
 export default function SuppliersPage() {
   const router = useRouter()
   const [currentUser, setCurrentUser] = useState<any>(null)
@@ -148,52 +76,20 @@ export default function SuppliersPage() {
   const [editingBatch, setEditingBatch] = useState<SupplierBatch | null>(null)
   const [modalOpen, setModalOpen] = useState(false)
   const [deletingBatch, setDeletingBatch] = useState<SupplierBatch | null>(null)
+  const [deletingSupplier, setDeletingSupplier] = useState<Supplier | null>(null)
   const [deleteLoading, setDeleteLoading] = useState(false)
+  const [supplierDeleteLoading, setSupplierDeleteLoading] = useState(false)
 
   const loadSuppliers = useCallback(async (showLoading = false) => {
     try {
       if (showLoading) setLoading(true)
       setError('')
 
-      const [suppliersRes, batchesRes] = await Promise.all([
-        fetch('/api/suppliers'),
-        fetch('/api/batches'),
-      ])
+      const response = await fetch('/api/suppliers/overview')
+      if (!response.ok) throw new Error('Failed to fetch supplier overview')
 
-      if (!suppliersRes.ok) throw new Error('Failed to fetch suppliers')
-      if (!batchesRes.ok) throw new Error('Failed to fetch batches')
-
-      const [supplierData, batchData] = await Promise.all([
-        suppliersRes.json(),
-        batchesRes.json(),
-      ])
-
-      const grouped = supplierData.map((supplier: Supplier) => {
-        const supplierBatches = (batchData as BatchRecord[])
-          .filter((batch) => batch.supplier_id === supplier.id)
-          .map((batch) => ({
-            id: batch.id,
-            batch_number: batch.batch_number,
-            expiry_date: batch.expiry_date,
-            cost_price: batch.cost_price,
-            selling_price: batch.selling_price,
-            quantity_received: batch.quantity_received,
-            quantity_remaining: batch.quantity_remaining,
-            notes: batch.notes,
-            medicine: {
-              ...batch.medicine,
-              generic_names: normalizeGenericNames(batch.medicine),
-            },
-          }))
-
-        return {
-          ...supplier,
-          medicines: buildSuppliedProductSummary(supplierBatches),
-          batches: supplierBatches,
-        }
-      })
-
-      setSuppliers(grouped)
+      const supplierData = await response.json()
+      setSuppliers(supplierData)
     } catch (err: any) {
       setError(err.message)
     } finally {
@@ -283,6 +179,29 @@ export default function SuppliersPage() {
     }
   }
 
+  const confirmDeleteSupplier = async () => {
+    if (!deletingSupplier) return
+
+    setSupplierDeleteLoading(true)
+    try {
+      const res = await fetch(`/api/suppliers/${deletingSupplier.id}`, {
+        method: 'DELETE',
+      })
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}))
+        throw new Error(err.error || 'Failed to delete supplier')
+      }
+
+      setDeletingSupplier(null)
+      await loadSuppliers()
+    } catch (err: any) {
+      setError(err.message)
+    } finally {
+      setSupplierDeleteLoading(false)
+    }
+  }
+
   if (loading) {
     return <div className="py-8 text-center text-sm text-slate-500">Loading suppliers...</div>
   }
@@ -292,13 +211,13 @@ export default function SuppliersPage() {
   }
 
   return (
-    <div>
-      <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-        <div>
+    <div className="min-w-0 overflow-hidden">
+      <div className="mb-4 flex min-w-0 flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
           <h1 className="text-2xl font-semibold text-slate-900">Suppliers</h1>
-          <p className="mt-1 text-sm text-slate-600">See products each supplier has delivered, based on received batches.</p>
+          <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600">See products each supplier has delivered, based on received batches.</p>
         </div>
-        <div className="w-full max-w-sm">
+        <div className="w-full sm:w-80">
           <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">Search</label>
           <input
             type="text"
@@ -327,75 +246,109 @@ export default function SuppliersPage() {
             const totalBatches = supplier.batches.length
 
             return (
-              <section key={supplier.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+              <section key={supplier.id} className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-5">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                  <div>
-                    <h2 className="text-xl font-semibold text-slate-900">{supplier.supplier_name}</h2>
+                  <div className="min-w-0 flex-1">
+                    <h2 className="break-words text-xl font-semibold text-slate-900">{supplier.supplier_name}</h2>
                     <div className="mt-1 flex flex-wrap gap-2 text-sm text-slate-600">
-                      {supplier.contact_number && <span>{supplier.contact_number}</span>}
-                      {supplier.email && <span>{supplier.email}</span>}
+                      {supplier.contact_number && <span className="break-all">{supplier.contact_number}</span>}
+                      {supplier.email && <span className="break-all">{supplier.email}</span>}
                     </div>
-                    {supplier.address && <p className="mt-1 text-sm text-slate-600">{supplier.address}</p>}
-                    {supplier.notes && <p className="mt-1 text-xs text-slate-500">{supplier.notes}</p>}
+                    {supplier.address && <p className="mt-1 break-words text-sm text-slate-600">{supplier.address}</p>}
+                    {supplier.notes && <p className="mt-1 break-words text-xs text-slate-500">{supplier.notes}</p>}
                   </div>
 
-                  <div className="flex gap-2 text-xs font-semibold">
-                    <span className="rounded-full bg-emerald-100 px-3 py-1 text-emerald-700">{totalMedicines} product(s)</span>
-                    <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-700">{totalBatches} active batch(es)</span>
+                  <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
+                    <div className="flex flex-wrap gap-2 text-xs font-semibold sm:justify-end">
+                      <span className="rounded-full bg-emerald-100 px-3 py-1 text-emerald-700">{totalMedicines} product(s)</span>
+                      <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-700">{totalBatches} active batch(es)</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setDeletingSupplier(supplier)}
+                      className="rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-red-700"
+                    >
+                      Delete supplier
+                    </button>
                   </div>
                 </div>
 
-                <div className="mt-5 grid gap-4 lg:grid-cols-2">
-                  <div className="rounded-xl border border-slate-200 p-3">
-                    <h3 className="text-sm font-semibold text-slate-900">Products from received batches</h3>
+                <div className="mt-5 grid min-w-0 gap-4 xl:grid-cols-2">
+                  <div className="min-w-0 rounded-xl border border-slate-200 p-3">
+                    <h3 className="text-sm font-semibold text-slate-900">Products linked to this supplier</h3>
                     {supplier.medicines.length === 0 ? (
-                      <p className="mt-3 text-sm text-slate-500">No products received from this supplier yet. Add a batch with this supplier to show products here automatically.</p>
+                      <p className="mt-3 text-sm text-slate-500">No products are linked to this supplier yet. Add a medicine or batch with this supplier to show products here automatically.</p>
                     ) : (
-                      <div className="mt-3 overflow-hidden rounded-lg border border-slate-200">
-                        <table className="w-full text-left text-sm">
-                          <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                            <tr>
-                              <th className="px-3 py-2">Product</th>
-                              <th className="px-3 py-2">Generic</th>
-                              <th className="px-3 py-2">Batches</th>
-                              <th className="px-3 py-2">Received</th>
-                              <th className="px-3 py-2">Remaining</th>
-                              <th className="px-3 py-2">Nearest expiry</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-200 bg-white">
-                            {supplier.medicines.map((medicine) => (
-                              <tr key={medicine.id}>
-                                <td className="px-3 py-2 font-medium text-slate-900">{medicine.medicine_name}</td>
-                                <td className="px-3 py-2 text-slate-600">{getGenericDisplay(medicine)}</td>
-                                <td className="px-3 py-2 text-slate-700">{medicine.batch_count ?? 0}</td>
-                                <td className="px-3 py-2 text-slate-700">{medicine.total_quantity_received ?? 0}</td>
-                                <td className="px-3 py-2 text-slate-700">{medicine.total_quantity_remaining ?? 0}</td>
-                                <td className="px-3 py-2 text-slate-600">
-                                  {medicine.nearest_expiry_date ? formatDate(medicine.nearest_expiry_date) : 'N/A'}
-                                </td>
+                      <div className="mt-3">
+                        <div className="space-y-2 md:hidden">
+                          {supplier.medicines.map((medicine) => (
+                            <div key={medicine.id} className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+                              <p className="break-words text-sm font-semibold text-slate-900">{medicine.medicine_name}</p>
+                              <p className="mt-1 break-words text-xs text-slate-500">{getGenericDisplay(medicine)}</p>
+                              <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+                                <span className="rounded-lg bg-white px-2 py-1 text-slate-600">
+                                  Batches: <strong className="text-slate-900">{medicine.batch_count ?? 0}</strong>
+                                </span>
+                                <span className="rounded-lg bg-white px-2 py-1 text-slate-600">
+                                  Received: <strong className="text-slate-900">{medicine.total_quantity_received ?? 0}</strong>
+                                </span>
+                                <span className="rounded-lg bg-white px-2 py-1 text-slate-600">
+                                  Remaining: <strong className="text-slate-900">{medicine.total_quantity_remaining ?? 0}</strong>
+                                </span>
+                                <span className="rounded-lg bg-white px-2 py-1 text-slate-600">
+                                  Expiry: <strong className="text-slate-900">{medicine.nearest_expiry_date ? formatDate(medicine.nearest_expiry_date) : 'N/A'}</strong>
+                                </span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+
+                        <div className="hidden overflow-x-auto rounded-lg border border-slate-200 md:block">
+                          <table className="w-full min-w-[720px] text-left text-sm">
+                            <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                              <tr>
+                                <th className="px-3 py-2">Product</th>
+                                <th className="px-3 py-2">Generic</th>
+                                <th className="px-3 py-2">Batches</th>
+                                <th className="px-3 py-2">Received</th>
+                                <th className="px-3 py-2">Remaining</th>
+                                <th className="px-3 py-2">Nearest expiry</th>
                               </tr>
-                            ))}
-                          </tbody>
-                        </table>
+                            </thead>
+                            <tbody className="divide-y divide-slate-200 bg-white">
+                              {supplier.medicines.map((medicine) => (
+                                <tr key={medicine.id}>
+                                  <td className="px-3 py-2 font-medium text-slate-900">{medicine.medicine_name}</td>
+                                  <td className="px-3 py-2 text-slate-600">{getGenericDisplay(medicine)}</td>
+                                  <td className="px-3 py-2 text-slate-700">{medicine.batch_count ?? 0}</td>
+                                  <td className="px-3 py-2 text-slate-700">{medicine.total_quantity_received ?? 0}</td>
+                                  <td className="px-3 py-2 text-slate-700">{medicine.total_quantity_remaining ?? 0}</td>
+                                  <td className="px-3 py-2 text-slate-600">
+                                    {medicine.nearest_expiry_date ? formatDate(medicine.nearest_expiry_date) : 'N/A'}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
                       </div>
                     )}
                   </div>
 
-                  <div className="rounded-xl border border-slate-200 p-3">
+                  <div className="min-w-0 rounded-xl border border-slate-200 p-3">
                     <h3 className="text-sm font-semibold text-slate-900">Active batches received</h3>
                     {supplier.batches.length === 0 ? (
                       <p className="mt-3 text-sm text-slate-500">No active batches received from this supplier yet.</p>
                     ) : (
                       <div className="mt-3 space-y-3">
                         {supplier.batches.map((batch) => (
-                          <div key={batch.id} className="rounded-lg border border-slate-200 p-3">
-                            <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-                              <div>
-                                <p className="text-sm font-semibold text-slate-900">{batch.medicine.medicine_name}</p>
-                                <p className="text-xs text-slate-500">Batch #{batch.batch_number}</p>
+                          <div key={batch.id} className="min-w-0 rounded-lg border border-slate-200 p-3">
+                            <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                              <div className="min-w-0">
+                                <p className="break-words text-sm font-semibold text-slate-900">{batch.medicine.medicine_name}</p>
+                                <p className="break-all text-xs text-slate-500">Batch #{batch.batch_number}</p>
                               </div>
-                              <div className="text-right text-xs text-slate-500">
+                              <div className="text-left text-xs text-slate-500 sm:text-right">
                                 <p>Expiry: {formatDate(batch.expiry_date)}</p>
                                 <p>Qty: {batch.quantity_remaining}/{batch.quantity_received}</p>
                               </div>
@@ -412,18 +365,18 @@ export default function SuppliersPage() {
                               </span>
                             </div>
                             {batch.notes && <p className="mt-2 text-xs text-slate-500">{batch.notes}</p>}
-                            <div className="mt-3 flex gap-2">
+                            <div className="mt-3 grid grid-cols-2 gap-2 sm:flex">
                               <button
                                 type="button"
                                 onClick={() => openEditModal(batch)}
-                                className="btn btn-sm btn-secondary"
+                                className="btn-secondary w-full sm:w-auto"
                               >
                                 Edit
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setDeletingBatch(batch)}
-                                className="btn btn-sm btn-danger"
+                                className="btn-danger w-full sm:w-auto"
                               >
                                 Delete
                               </button>
@@ -461,6 +414,23 @@ export default function SuppliersPage() {
         onConfirm={confirmDeleteBatch}
         onClose={() => {
           if (!deleteLoading) setDeletingBatch(null)
+        }}
+      />
+      <ConfirmModal
+        open={!!deletingSupplier}
+        title="Delete Supplier"
+        message={
+          deletingSupplier
+            ? `Delete ${deletingSupplier.supplier_name}? Medicines and batches will stay, but they will no longer be connected to this supplier.`
+            : ''
+        }
+        confirmLabel="Delete supplier"
+        cancelLabel="Keep supplier"
+        tone="danger"
+        loading={supplierDeleteLoading}
+        onConfirm={confirmDeleteSupplier}
+        onClose={() => {
+          if (!supplierDeleteLoading) setDeletingSupplier(null)
         }}
       />
     </div>

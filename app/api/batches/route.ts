@@ -46,7 +46,10 @@ export async function POST(request: NextRequest) {
     if (data.supplier_name && data.supplier_name.trim()) {
       const supplierName = data.supplier_name.trim()
       const existingSupplier = await prisma.supplier.findFirst({
-        where: { supplier_name: supplierName },
+        where: {
+          supplier_name: supplierName,
+          is_active: true,
+        },
       })
 
       const supplier = existingSupplier ?? await prisma.supplier.create({
@@ -59,7 +62,18 @@ export async function POST(request: NextRequest) {
     }
     
     if (data.supplier_id) {
-      supplierId = data.supplier_id
+      const selectedSupplierId = Number(data.supplier_id)
+      if (Number.isInteger(selectedSupplierId)) {
+        const activeSupplier = await prisma.supplier.findFirst({
+          where: {
+            id: selectedSupplierId,
+            is_active: true,
+          },
+          select: { id: true },
+        })
+
+        supplierId = activeSupplier?.id ?? supplierId
+      }
     }
 
     const existingQuantity = await prisma.batch.aggregate({
@@ -82,7 +96,7 @@ export async function POST(request: NextRequest) {
         medicine_id: data.medicine_id,
         batch_number: data.batch_number,
         expiry_date: new Date(data.expiry_date),
-        supplier_id: supplierId || data.supplier_id || null,
+        supplier_id: supplierId || null,
         cost_price: data.cost_price ?? 0,
         selling_price: data.selling_price ?? 0,
         quantity_received: quantityReceived.value,
@@ -97,16 +111,16 @@ export async function POST(request: NextRequest) {
       _sum: { quantity_remaining: true },
     })
 
-    const latestBatch = await prisma.batch.findFirst({
+    const nearestBatch = await prisma.batch.findFirst({
       where: { medicine_id: data.medicine_id, is_active: true },
-      orderBy: { expiry_date: 'desc' },
+      orderBy: { expiry_date: 'asc' },
     })
 
     await prisma.medicine.update({
       where: { id: data.medicine_id },
       data: {
         quantity_in_stock: totalQuantity._sum.quantity_remaining || 0,
-        expiry_date: latestBatch?.expiry_date || new Date(),
+        expiry_date: nearestBatch?.expiry_date || new Date(),
         cost_price: data.cost_price ?? 0,
         selling_price: data.selling_price ?? 0,
       },

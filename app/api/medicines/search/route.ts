@@ -12,6 +12,7 @@ export async function GET(request: NextRequest) {
   try {
     const lowerQuery = query.toLowerCase()
     const allMedicines = await prisma.medicine.findMany({
+      where: { is_active: true },
       take: 100,
     })
 

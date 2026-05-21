@@ -49,6 +49,15 @@ export default function SalesPage() {
 
   const canManage = ['Manager', 'Admin'].includes(currentUser?.role || '')
 
+  const buildAuditHeaders = () => {
+    if (!currentUser) return {}
+
+    return {
+      'x-actor-name': currentUser.name,
+      'x-actor-role': currentUser.role,
+    }
+  }
+
   async function deleteSale(id: string | number) {
     if (!canManage) {
       alert('Manager or Admin access required')
@@ -57,7 +66,10 @@ export default function SalesPage() {
     if (!confirm('Delete this sale permanently? This cannot be undone.')) return
 
     try {
-      const response = await fetch(`/api/sales/${id}`, { method: 'DELETE' })
+      const response = await fetch(`/api/sales/${id}`, {
+        method: 'DELETE',
+        headers: buildAuditHeaders(),
+      })
       if (response.ok) {
         setSales(sales.filter((sale) => sale.id !== id))
       } else {
@@ -77,7 +89,10 @@ export default function SalesPage() {
     try {
       const response = await fetch(`/api/sales/${saleId}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...buildAuditHeaders(),
+        },
         body: JSON.stringify({ quantities: editedQuantities }),
       })
       if (response.ok) {

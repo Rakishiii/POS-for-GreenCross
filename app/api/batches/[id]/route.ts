@@ -10,7 +10,10 @@ async function resolveSupplierId(data: any) {
   if (data.supplier_name && String(data.supplier_name).trim()) {
     const supplierName = String(data.supplier_name).trim()
     const existingSupplier = await prisma.supplier.findFirst({
-      where: { supplier_name: supplierName },
+      where: {
+        supplier_name: supplierName,
+        is_active: true,
+      },
     })
 
     const supplier = existingSupplier ?? await prisma.supplier.create({
@@ -24,7 +27,17 @@ async function resolveSupplierId(data: any) {
 
   if (data.supplier_id !== undefined && data.supplier_id !== null && String(data.supplier_id).trim() !== '') {
     const supplierId = Number(data.supplier_id)
-    return Number.isInteger(supplierId) ? supplierId : null
+    if (!Number.isInteger(supplierId)) return null
+
+    const activeSupplier = await prisma.supplier.findFirst({
+      where: {
+        id: supplierId,
+        is_active: true,
+      },
+      select: { id: true },
+    })
+
+    return activeSupplier?.id ?? null
   }
 
   return null
@@ -36,10 +49,10 @@ async function syncMedicineFromBatches(medicineId: number) {
       medicine_id: medicineId,
       is_active: true,
     },
-    orderBy: { expiry_date: 'desc' },
+    orderBy: { expiry_date: 'asc' },
   })
 
-  const latestBatch = activeBatches[0] ?? null
+  const nearestBatch = activeBatches[0] ?? null
   const totalQuantity = activeBatches.reduce(
     (sum: number, batch: { quantity_remaining: number }) => sum + batch.quantity_remaining,
     0
@@ -62,9 +75,9 @@ async function syncMedicineFromBatches(medicineId: number) {
     where: { id: medicineId },
     data: {
       quantity_in_stock: totalQuantity,
-      expiry_date: latestBatch?.expiry_date ?? medicine.expiry_date,
-      cost_price: latestBatch?.cost_price ?? medicine.cost_price,
-      selling_price: latestBatch?.selling_price ?? medicine.selling_price,
+      expiry_date: nearestBatch?.expiry_date ?? medicine.expiry_date,
+      cost_price: nearestBatch?.cost_price ?? medicine.cost_price,
+      selling_price: nearestBatch?.selling_price ?? medicine.selling_price,
     },
   })
 }

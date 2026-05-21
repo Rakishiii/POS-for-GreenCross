@@ -5,6 +5,21 @@ import { parseIntegerInRange } from '@/lib/validation'
 export async function GET() {
   try {
     const medicines = await prisma.medicine.findMany({
+      where: { is_active: true },
+      include: {
+        supplier: {
+          select: { supplier_name: true },
+        },
+        batches: {
+          where: { is_active: true },
+          orderBy: { expiry_date: 'asc' },
+          include: {
+            supplier: {
+              select: { supplier_name: true },
+            },
+          },
+        },
+      },
       orderBy: { medicine_name: 'asc' },
     })
 
@@ -56,7 +71,10 @@ export async function POST(request: NextRequest) {
     if (data.supplier_name && data.supplier_name.trim()) {
       const supplierName = data.supplier_name.trim()
       const existingSupplier = await prisma.supplier.findFirst({
-        where: { supplier_name: supplierName },
+        where: {
+          supplier_name: supplierName,
+          is_active: true,
+        },
       })
 
       const supplier = existingSupplier ?? await prisma.supplier.create({

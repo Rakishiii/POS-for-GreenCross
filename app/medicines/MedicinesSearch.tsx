@@ -1,8 +1,24 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import Link from 'next/link'
 import DeleteButton from './DeleteButton'
+
+type Batch = {
+  id: number
+  batch_number: string
+  expiry_date: string | Date
+  supplier_id: number | null
+  cost_price: number
+  selling_price: number
+  quantity_received: number
+  quantity_remaining: number
+  date_received: string | Date
+  notes: string | null
+  supplier?: {
+    supplier_name: string
+  } | null
+}
 
 type Medicine = {
   id: number
@@ -21,6 +37,10 @@ type Medicine = {
   reorder_level: number
   requires_prescription: boolean
   supplier_id: number | null
+  supplier?: {
+    supplier_name: string
+  } | null
+  batches?: Batch[]
 }
 
 export default function MedicinesSearch({
@@ -36,6 +56,7 @@ export default function MedicinesSearch({
   const [productTypeFilter, setProductTypeFilter] = useState('All')
   const [classificationFilter, setClassificationFilter] = useState('All')
   const [categoryFilter, setCategoryFilter] = useState('All')
+  const [expandedMedicineId, setExpandedMedicineId] = useState<number | null>(null)
   const now = new Date()
 
   const categories = useMemo(
@@ -87,6 +108,27 @@ export default function MedicinesSearch({
 
   const formatCurrency = (value: number) =>
     new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(value)
+
+  const formatDate = (value?: string | Date | null) => {
+    if (!value) return 'N/A'
+
+    return new Date(value).toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    })
+  }
+
+  const getActiveBatches = (medicine: Medicine) =>
+    [...(medicine.batches ?? [])].sort(
+      (a, b) => new Date(a.expiry_date).getTime() - new Date(b.expiry_date).getTime()
+    )
+
+  const getNearestExpiry = (medicine: Medicine) => getActiveBatches(medicine)[0]?.expiry_date ?? medicine.expiry_date
+
+  const toggleExpanded = (medicineId: number) => {
+    setExpandedMedicineId((current) => (current === medicineId ? null : medicineId))
+  }
 
   return (
     <div>
@@ -207,7 +249,7 @@ export default function MedicinesSearch({
                   Stock
                 </th>
                 <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
-                  Expiry
+                  Nearest Expiry
                 </th>
                 <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
                   Status
@@ -228,80 +270,142 @@ export default function MedicinesSearch({
                 </tr>
               ) : (
                 filteredMedicines.map((medicine) => {
-                  const isExpired = new Date(medicine.expiry_date) < now
+                  const batches = getActiveBatches(medicine)
+                  const nearestExpiry = getNearestExpiry(medicine)
+                  const isExpanded = expandedMedicineId === medicine.id
+                  const isExpired = new Date(nearestExpiry) < now
                   const isLowStock = medicine.quantity_in_stock <= medicine.reorder_level
 
                   return (
-                    <tr key={medicine.id} className="hover:bg-slate-50">
-                      <td className="px-3 py-2 text-sm font-medium text-slate-900">
-                        {medicine.medicine_name}
-                      </td>
-                      <td className="px-3 py-2 text-sm">
-                        <span className={`rounded px-1.5 py-0.5 text-xs font-semibold ${
-                          medicine.product_type === 'Medicine'
-                            ? 'bg-green-100 text-green-700'
-                            : 'bg-purple-100 text-purple-700'
-                        }`}>
-                          {medicine.product_type}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2 text-sm text-slate-600">{medicine.category}</td>
-                      <td className="px-3 py-2 text-sm">
-                        <span className={`rounded px-1.5 py-0.5 text-xs font-semibold ${
-                          medicine.classification === 'Generic' 
-                            ? 'bg-blue-100 text-blue-700' 
-                            : 'bg-purple-100 text-purple-700'
-                        }`}>
-                          {medicine.classification}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2 text-sm text-slate-600">{medicine.dosage_form}</td>
-                      <td className="px-3 py-2 text-sm text-slate-600">{medicine.strength}</td>
-                      <td className="px-3 py-2 text-sm font-semibold text-emerald-700">
-                        {formatCurrency(medicine.selling_price)}
-                      </td>
-                      <td className="px-3 py-2">
-                        <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">
-                          {medicine.quantity_in_stock}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2 text-sm text-slate-700">
-                        {new Date(medicine.expiry_date).toLocaleDateString('en-US', {
-                          year: 'numeric',
-                          month: 'short',
-                          day: 'numeric',
-                        })}
-                      </td>
-                      <td className="px-3 py-2">
-                        <div className="flex flex-wrap gap-1">
-                          {isExpired && (
-                            <span className="badge-status bg-red-100 text-red-700">Expired</span>
+                    <Fragment key={medicine.id}>
+                      <tr className="hover:bg-slate-50">
+                        <td className="px-3 py-2 text-sm font-medium text-slate-900">
+                          <button
+                            type="button"
+                            onClick={() => toggleExpanded(medicine.id)}
+                            className="flex items-center gap-2 text-left font-semibold text-slate-900 hover:text-emerald-700"
+                            aria-expanded={isExpanded}
+                          >
+                            <span className="text-xs text-emerald-700">{isExpanded ? 'v' : '>'}</span>
+                            <span>{medicine.medicine_name}</span>
+                          </button>
+                          {getGenericDisplay(medicine) && (
+                            <p className="mt-0.5 text-xs font-normal text-slate-500">{getGenericDisplay(medicine)}</p>
                           )}
-                          {isLowStock && !isExpired && (
-                            <span className="badge-status bg-amber-100 text-amber-700">Low stock</span>
+                          {medicine.supplier?.supplier_name && (
+                            <p className="mt-0.5 text-xs font-normal text-slate-500">
+                              Supplier: <span className="font-medium text-slate-700">{medicine.supplier.supplier_name}</span>
+                            </p>
                           )}
-                          {medicine.requires_prescription && (
-                            <span className="badge-status bg-emerald-100 text-emerald-700">Rx</span>
-                          )}
-                          {!isExpired && !isLowStock && !medicine.requires_prescription && (
-                            <span className="badge-status bg-green-100 text-green-700">OK</span>
-                          )}
-                        </div>
-                      </td>
-                      {isAdmin && (
+                        </td>
+                        <td className="px-3 py-2 text-sm">
+                          <span className={`rounded px-1.5 py-0.5 text-xs font-semibold ${
+                            medicine.product_type === 'Medicine'
+                              ? 'bg-green-100 text-green-700'
+                              : 'bg-purple-100 text-purple-700'
+                          }`}>
+                            {medicine.product_type}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2 text-sm text-slate-600">{medicine.category}</td>
+                        <td className="px-3 py-2 text-sm">
+                          <span className={`rounded px-1.5 py-0.5 text-xs font-semibold ${
+                            medicine.classification === 'Generic'
+                              ? 'bg-blue-100 text-blue-700'
+                              : 'bg-purple-100 text-purple-700'
+                          }`}>
+                            {medicine.classification}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2 text-sm text-slate-600">{medicine.dosage_form}</td>
+                        <td className="px-3 py-2 text-sm text-slate-600">{medicine.strength}</td>
+                        <td className="px-3 py-2 text-sm font-semibold text-emerald-700">
+                          {formatCurrency(medicine.selling_price)}
+                        </td>
                         <td className="px-3 py-2">
-                          <div className="flex items-center justify-center gap-2">
-                            <Link
-                              href={`/medicines/edit/${medicine.id}`}
-                              className="rounded-md px-2 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-50"
-                            >
-                              Edit
-                            </Link>
-                            <DeleteButton id={medicine.id} onDelete={onUpdate} />
+                          <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">
+                            {medicine.quantity_in_stock}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2 text-sm text-slate-700">
+                          {formatDate(nearestExpiry)}
+                        </td>
+                        <td className="px-3 py-2">
+                          <div className="flex flex-wrap gap-1">
+                            {isExpired && (
+                              <span className="badge-status bg-red-100 text-red-700">Expired</span>
+                            )}
+                            {isLowStock && !isExpired && (
+                              <span className="badge-status bg-amber-100 text-amber-700">Low stock</span>
+                            )}
+                            {medicine.requires_prescription && (
+                              <span className="badge-status bg-emerald-100 text-emerald-700">Rx</span>
+                            )}
+                            {!isExpired && !isLowStock && !medicine.requires_prescription && (
+                              <span className="badge-status bg-green-100 text-green-700">OK</span>
+                            )}
                           </div>
                         </td>
+                        {isAdmin && (
+                          <td className="px-3 py-2">
+                            <div className="flex items-center justify-center gap-2">
+                              <Link
+                                href={`/medicines/edit/${medicine.id}`}
+                                className="rounded-md px-2 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-50"
+                              >
+                                Edit
+                              </Link>
+                              <DeleteButton id={medicine.id} onDelete={onUpdate} />
+                            </div>
+                          </td>
+                        )}
+                      </tr>
+                      {isExpanded && (
+                        <tr>
+                          <td colSpan={isAdmin ? 11 : 10} className="bg-emerald-50/40 px-3 py-3">
+                            <div className="rounded-xl border border-emerald-100 bg-white p-3">
+                              <div className="mb-2 flex items-center justify-between gap-2">
+                                <p className="text-sm font-semibold text-slate-900">Active batches</p>
+                                <p className="text-xs text-slate-500">{batches.length} batch{batches.length !== 1 ? 'es' : ''}</p>
+                              </div>
+
+                              {batches.length === 0 ? (
+                                <p className="text-sm text-slate-500">No active batches for this medicine.</p>
+                              ) : (
+                                <div className="overflow-x-auto">
+                                  <table className="w-full min-w-[760px] text-left text-xs">
+                                    <thead className="border-b border-slate-200 text-slate-500">
+                                      <tr>
+                                        <th className="px-2 py-2 font-semibold uppercase tracking-wide">Batch</th>
+                                        <th className="px-2 py-2 font-semibold uppercase tracking-wide">Supplier</th>
+                                        <th className="px-2 py-2 font-semibold uppercase tracking-wide">Expiry</th>
+                                        <th className="px-2 py-2 font-semibold uppercase tracking-wide">Remaining</th>
+                                        <th className="px-2 py-2 font-semibold uppercase tracking-wide">Received</th>
+                                        <th className="px-2 py-2 font-semibold uppercase tracking-wide">Cost</th>
+                                        <th className="px-2 py-2 font-semibold uppercase tracking-wide">Sell</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100">
+                                      {batches.map((batch) => (
+                                        <tr key={batch.id}>
+                                          <td className="px-2 py-2 font-medium text-slate-900">#{batch.batch_number}</td>
+                                          <td className="px-2 py-2 text-slate-600">{batch.supplier?.supplier_name ?? 'No supplier'}</td>
+                                          <td className="px-2 py-2 text-slate-600">{formatDate(batch.expiry_date)}</td>
+                                          <td className="px-2 py-2 font-semibold text-slate-900">{batch.quantity_remaining}</td>
+                                          <td className="px-2 py-2 text-slate-600">{batch.quantity_received}</td>
+                                          <td className="px-2 py-2 text-slate-600">{formatCurrency(batch.cost_price)}</td>
+                                          <td className="px-2 py-2 font-semibold text-emerald-700">{formatCurrency(batch.selling_price)}</td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
                       )}
-                    </tr>
+                    </Fragment>
                   )
                 })
               )}
@@ -317,15 +421,31 @@ export default function MedicinesSearch({
             </div>
           ) : (
             filteredMedicines.map((medicine) => {
-              const isExpired = new Date(medicine.expiry_date) < now
+              const batches = getActiveBatches(medicine)
+              const nearestExpiry = getNearestExpiry(medicine)
+              const isExpanded = expandedMedicineId === medicine.id
+              const isExpired = new Date(nearestExpiry) < now
               const isLowStock = medicine.quantity_in_stock <= medicine.reorder_level
 
               return (
                 <div key={medicine.id} className="border-b border-slate-200 px-3 py-3 last:border-b-0">
-                  <div className="mb-2">
-                    <p className="text-sm font-semibold text-slate-900">{medicine.medicine_name}</p>
-                    {getGenericDisplay(medicine) && <p className="text-xs text-slate-500">{getGenericDisplay(medicine)}</p>}
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => toggleExpanded(medicine.id)}
+                    className="mb-2 flex w-full items-start justify-between gap-2 text-left"
+                    aria-expanded={isExpanded}
+                  >
+                    <span>
+                      <span className="block text-sm font-semibold text-slate-900">{medicine.medicine_name}</span>
+                      {getGenericDisplay(medicine) && <span className="block text-xs text-slate-500">{getGenericDisplay(medicine)}</span>}
+                      {medicine.supplier?.supplier_name && (
+                        <span className="block text-xs text-slate-500">Supplier: {medicine.supplier.supplier_name}</span>
+                      )}
+                    </span>
+                    <span className="rounded-full bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700">
+                      {isExpanded ? 'Hide' : 'Batches'}
+                    </span>
+                  </button>
 
                   <div className="mb-2 flex flex-wrap gap-1">
                     <span className={`rounded px-1.5 py-0.5 text-xs font-semibold ${
@@ -361,6 +481,14 @@ export default function MedicinesSearch({
                       <p className="text-slate-600">Stock</p>
                       <p className="font-semibold text-slate-900">{medicine.quantity_in_stock}</p>
                     </div>
+                    <div className="rounded bg-slate-50 p-2">
+                      <p className="text-slate-600">Nearest Expiry</p>
+                      <p className="font-medium text-slate-900">{formatDate(nearestExpiry)}</p>
+                    </div>
+                    <div className="rounded bg-slate-50 p-2">
+                      <p className="text-slate-600">Supplier</p>
+                      <p className="font-medium text-slate-900">{medicine.supplier?.supplier_name ?? 'No supplier'}</p>
+                    </div>
                   </div>
 
                   <div className="mb-2 flex flex-wrap gap-1">
@@ -387,6 +515,52 @@ export default function MedicinesSearch({
                         Edit
                       </Link>
                       <DeleteButton id={medicine.id} onDelete={onUpdate} />
+                    </div>
+                  )}
+
+                  {isExpanded && (
+                    <div className="mt-3 rounded-xl border border-emerald-100 bg-emerald-50/40 p-3">
+                      <div className="mb-2 flex items-center justify-between gap-2">
+                        <p className="text-sm font-semibold text-slate-900">Active batches</p>
+                        <p className="text-xs text-slate-500">{batches.length} batch{batches.length !== 1 ? 'es' : ''}</p>
+                      </div>
+                      {batches.length === 0 ? (
+                        <p className="text-sm text-slate-500">No active batches for this medicine.</p>
+                      ) : (
+                        <div className="space-y-2">
+                          {batches.map((batch) => (
+                            <div key={batch.id} className="rounded-lg border border-slate-200 bg-white p-3">
+                              <div className="flex items-start justify-between gap-2">
+                                <div>
+                                  <p className="text-sm font-semibold text-slate-900">Batch #{batch.batch_number}</p>
+                                  <p className="text-xs text-slate-500">{batch.supplier?.supplier_name ?? 'No supplier'}</p>
+                                </div>
+                                <span className="rounded-full bg-emerald-100 px-2 py-1 text-xs font-semibold text-emerald-700">
+                                  {batch.quantity_remaining} left
+                                </span>
+                              </div>
+                              <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+                                <div className="rounded bg-slate-50 p-2">
+                                  <p className="text-slate-500">Expiry</p>
+                                  <p className="font-semibold text-slate-900">{formatDate(batch.expiry_date)}</p>
+                                </div>
+                                <div className="rounded bg-slate-50 p-2">
+                                  <p className="text-slate-500">Received</p>
+                                  <p className="font-semibold text-slate-900">{batch.quantity_received}</p>
+                                </div>
+                                <div className="rounded bg-slate-50 p-2">
+                                  <p className="text-slate-500">Cost</p>
+                                  <p className="font-semibold text-slate-900">{formatCurrency(batch.cost_price)}</p>
+                                </div>
+                                <div className="rounded bg-slate-50 p-2">
+                                  <p className="text-slate-500">Sell</p>
+                                  <p className="font-semibold text-emerald-700">{formatCurrency(batch.selling_price)}</p>
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>

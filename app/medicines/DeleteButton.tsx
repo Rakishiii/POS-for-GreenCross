@@ -1,6 +1,7 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
+import { getStoredUser } from '@/lib/session'
 
 export default function DeleteButton({ id, onDelete }: { id: number; onDelete?: () => void }) {
   const router = useRouter()
@@ -11,8 +12,15 @@ export default function DeleteButton({ id, onDelete }: { id: number; onDelete?: 
     }
 
     try {
+      const user = getStoredUser()
       const res = await fetch(`/api/medicines/${id}`, {
         method: 'DELETE',
+        headers: user
+          ? {
+              'x-actor-name': user.name,
+              'x-actor-role': user.role,
+            }
+          : undefined,
       })
 
       if (res.ok) {

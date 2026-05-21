@@ -48,6 +48,15 @@ export default function POSPage() {
   const [isSyncingQueuedSales, setIsSyncingQueuedSales] = useState(false)
   const [currentUser, setCurrentUser] = useState<SessionUser | null>(null)
 
+  const buildAuditHeaders = () => {
+    if (!currentUser) return {}
+
+    return {
+      'x-actor-name': currentUser.name,
+      'x-actor-role': currentUser.role,
+    }
+  }
+
   const refreshQueueCount = useCallback(async () => {
     const count = await getQueuedSalesCount()
     setQueuedSalesCount(count)
@@ -197,7 +206,10 @@ export default function POSPage() {
     try {
       const response = await fetch('/api/sales', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...buildAuditHeaders(),
+        },
         body: JSON.stringify(saleData),
       })
 

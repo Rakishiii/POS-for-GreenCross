@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/prisma'
 import { NextRequest, NextResponse } from 'next/server'
 import { parseIntegerInRange } from '@/lib/validation'
+import { getAuditActorLabel } from '@/lib/audit'
 
 export async function PUT(
   request: NextRequest,
@@ -9,6 +10,7 @@ export async function PUT(
   try {
     const data = await request.json()
     const id = parseInt(params.id)
+    const actorLabel = getAuditActorLabel(request)
 
     // Get old data first
     const oldMedicine = await prisma.medicine.findUnique({ where: { id } })
@@ -48,7 +50,10 @@ export async function PUT(
     if (data.supplier_name && data.supplier_name.trim()) {
       const supplierName = data.supplier_name.trim()
       const existingSupplier = await prisma.supplier.findFirst({
-        where: { supplier_name: supplierName },
+        where: {
+          supplier_name: supplierName,
+          is_active: true,
+        },
       })
 
       const supplier = existingSupplier ?? await prisma.supplier.create({
@@ -84,6 +89,22 @@ export async function PUT(
       },
     })
 
+    if (oldMedicine.supplier_id !== supplierId) {
+      await prisma.batch.updateMany({
+        where: {
+          medicine_id: id,
+          is_active: true,
+          OR: [
+            { supplier_id: null },
+            ...(oldMedicine.supplier_id ? [{ supplier_id: oldMedicine.supplier_id }] : []),
+          ],
+        },
+        data: {
+          supplier_id: supplierId,
+        },
+      })
+    }
+
     // Log the changes
     const changes: any = {}
     if (oldMedicine.medicine_name !== data.medicine_name) changes.medicine_name = { old: oldMedicine.medicine_name, new: data.medicine_name }
@@ -109,7 +130,7 @@ export async function PUT(
           medicine_id: id,
           medicine_name: medicine.medicine_name,
           action: 'EDIT',
-          user_type: 'pharmacist',
+          user_type: actorLabel,
           changes: JSON.stringify(changes)
         }
       })
@@ -129,6 +150,7 @@ export async function DELETE(
 ) {
   try {
     const id = parseInt(params.id)
+    const actorLabel = getAuditActorLabel(request)
 
     // Get medicine details before deleting
     const medicine = await prisma.medicine.findUnique({ where: { id } })
@@ -142,7 +164,7 @@ export async function DELETE(
         medicine_id: id,
         medicine_name: medicine.medicine_name,
         action: 'DELETE',
-        user_type: 'pharmacist',
+        user_type: actorLabel,
         changes: JSON.stringify({
           deleted_medicine: {
             name: medicine.medicine_name,
