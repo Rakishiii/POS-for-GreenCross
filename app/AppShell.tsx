@@ -4,12 +4,29 @@ import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { DesktopSidebarLinks, MobileTopLinks } from './SidebarLinks'
+import { usePriceMode } from '@/lib/pricing'
 import { clearStoredUser, getStoredUser, type SessionUser } from '@/lib/session'
 
 const AUTH_PATHS = ['/login', '/signup']
 
 function isAuthPath(pathname: string) {
   return AUTH_PATHS.includes(pathname)
+}
+
+function PriceModeSelector() {
+  const [mode, setMode] = usePriceMode()
+
+  return (
+    <select
+      value={mode}
+      onChange={(e) => setMode(e.target.value as any)}
+      className="select-price-mode mt-1"
+    >
+      <option value="srp">SRP</option>
+      <option value="reseller">Reseller</option>
+      <option value="wholesaler">Wholesaler</option>
+    </select>
+  )
 }
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
@@ -109,13 +126,22 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen md:flex">
       <aside className="hidden w-64 border-r border-emerald-700/60 bg-gradient-to-b from-emerald-800 via-emerald-700 to-green-700 p-4 text-white md:flex md:flex-col md:sticky md:top-0 md:h-screen">
-        <Link href="/dashboard" className="rounded-xl border border-emerald-400/40 bg-emerald-900/30 px-3 py-3">
-          <p className="text-[11px] uppercase tracking-[0.18em] text-emerald-100/80">Green Cross</p>
-          <p className="mt-1 text-lg font-semibold leading-tight">Pharmacy POS</p>
+        <Link href="/dashboard" className="rounded-xl border border-emerald-400/40 bg-emerald-900/30 px-3 py-3 flex items-center gap-3">
+          <img src="/icons/icon.svg" alt="Green Cross" className="h-10 w-10 rounded object-contain" />
+          <div className="leading-tight">
+            <p className="text-[11px] uppercase tracking-[0.18em] text-emerald-100/80">Green Cross</p>
+            <p className="mt-1 text-lg font-semibold">Pharmacy POS</p>
+          </div>
         </Link>
 
         <div className="mt-5">
           <DesktopSidebarLinks currentUser={currentUser} />
+          {currentUser && currentUser.role === 'Admin' && (
+            <div className="mt-4">
+              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-emerald-200">Price mode</label>
+              <PriceModeSelector />
+            </div>
+          )}
         </div>
 
         <div className="mt-auto rounded-xl border border-emerald-400/30 bg-emerald-950/20 p-3">

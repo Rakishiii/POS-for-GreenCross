@@ -55,6 +55,8 @@ model Medicine {
   classification       String      // Generic, Branded, or Other
   product_type         String      @default("Medicine")  // Medicine, Perfume, Skincare, Other
   cost_price           Float       @default(0)
+  wholesaler_price     Float       @default(0)
+  reseller_price       Float       @default(0)
   selling_price        Float
   quantity_in_stock    Int         // Total across all batches
   expiry_date          DateTime    // Latest batch expiry (for reference)
@@ -81,6 +83,8 @@ model Batch {
   expiry_date     DateTime
   supplier_id     Int?
   cost_price      Float     @default(0)
+  wholesaler_price Float     @default(0)
+  reseller_price   Float     @default(0)
   selling_price   Float     @default(0)
   quantity_received Int
   quantity_remaining Int    // Decreases as we sell (FEFO logic)
@@ -92,6 +96,7 @@ model Batch {
 
   medicine        Medicine  @relation(fields: [medicine_id], references: [id], onDelete: Cascade)
   supplier        Supplier? @relation(fields: [supplier_id], references: [id])
+  promotions      PromotionTarget[]
 
   @@index([medicine_id])
   @@index([batch_number])
@@ -122,6 +127,7 @@ model SaleItem {
   medicine_id Int
   batch_id    Int?     // Track which batch was sold
   quantity    Int
+  stock_quantity Int   @default(1) // Physical units consumed from inventory
   price       Float
   
   sale        Sale     @relation(fields: [sale_id], references: [id], onDelete: Cascade)
@@ -143,4 +149,34 @@ model MedicineAuditLog {
 
   @@index([medicine_id])
   @@index([timestamp])
+}
+
+model Promotion {
+  id          Int      @id @default(autoincrement())
+  name        String
+  type        String   // 'percent' | 'fixed' | 'bogo'
+  value       Float?   // percent (0-100) or fixed amount; for bogo use JSON rule
+  rule        String?  // JSON string, stored as text for SQLite compatibility
+  start_date  DateTime?
+  end_date    DateTime?
+  created_by  Int?
+  active      Boolean  @default(true)
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  targets     PromotionTarget[]
+}
+
+model PromotionTarget {
+  id           Int       @id @default(autoincrement())
+  promotion_id Int
+  batch_id     Int
+  applied_by   Int?
+  created_at   DateTime  @default(now())
+
+  promotion    Promotion @relation(fields: [promotion_id], references: [id], onDelete: Cascade)
+  batch        Batch     @relation(fields: [batch_id], references: [id], onDelete: Cascade)
+
+  @@index([promotion_id])
+  @@index([batch_id])
 }

@@ -56,7 +56,64 @@ const CATEGORIES_BY_TYPE: Record<string, string[]> = {
 
 const DOSAGE_FORMS = ['Tablet', 'Capsule', 'Syrup', 'Suspension', 'Injection', 'Cream', 'Drops', 'Powder', 'Liquid', 'Spray', 'Lotion']
 
-const STRENGTH_PRESETS = ['None', '250mg', '500mg', '1000mg', '100mg', '200mg', '5mL', '10mL', '2.5mg', '10mg', '25mg', '50mg']
+const GENERIC_STRENGTH_OPTIONS = ['250mg', '500mg', '1000mg', '100mg', '200mg', '2.5mg', '10mg', '25mg', '50mg', '1g', '5g']
+
+const LIQUID_STRENGTH_OPTIONS = ['30mL', '60mL', '100mL', '120mL', '250mL', '500mL', '1L']
+
+const TOPICAL_STRENGTH_OPTIONS = ['15g', '30g', '50g', '100g', '120g', '200g', '30mL', '60mL']
+
+const INJECTION_STRENGTH_OPTIONS = ['1mL', '2mL', '5mL', '10mL']
+
+const POWDER_STRENGTH_OPTIONS = ['1g', '5g', '10g', '25g', '50g', '100g']
+
+function getStrengthOptions(dosageForm: string) {
+  switch (dosageForm) {
+    case 'Syrup':
+    case 'Suspension':
+    case 'Liquid':
+    case 'Drops':
+    case 'Spray':
+      return LIQUID_STRENGTH_OPTIONS
+    case 'Cream':
+    case 'Lotion':
+    case 'Gel':
+    case 'Ointment':
+      return TOPICAL_STRENGTH_OPTIONS
+    case 'Injection':
+      return INJECTION_STRENGTH_OPTIONS
+    case 'Powder':
+      return POWDER_STRENGTH_OPTIONS
+    case 'Tablet':
+    case 'Capsule':
+      // Ensure tablet/capsule options only include mass units (mg/g),
+      // filter out any volume units like mL or L if present.
+      return GENERIC_STRENGTH_OPTIONS.filter((s) => !/mL|L\b/i.test(s))
+    default:
+      return [...GENERIC_STRENGTH_OPTIONS, ...LIQUID_STRENGTH_OPTIONS, ...TOPICAL_STRENGTH_OPTIONS]
+  }
+}
+
+function getStrengthLabel(dosageForm: string) {
+  switch (dosageForm) {
+    case 'Syrup':
+    case 'Suspension':
+    case 'Liquid':
+    case 'Drops':
+    case 'Spray':
+      return 'Size / Volume (mL or L) *'
+    case 'Cream':
+    case 'Lotion':
+    case 'Gel':
+    case 'Ointment':
+      return 'Size / Weight (g or mL) *'
+    case 'Injection':
+      return 'Strength / Volume (mL) *'
+    case 'Powder':
+      return 'Strength / Size (g) *'
+    default:
+      return 'Strength / Size *'
+  }
+}
 
 const CLASSIFICATIONS = ['Generic', 'Branded']
 
@@ -107,7 +164,7 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
     medicine && !DOSAGE_FORMS.includes(medicine.dosage_form)
   )
   const [showStrengthOther, setShowStrengthOther] = useState(
-    medicine && !STRENGTH_PRESETS.includes(medicine.strength)
+    medicine ? !getStrengthOptions(medicine.dosage_form).includes(medicine.strength) : false
   )
 
   const [categoryOther, setCategoryOther] = useState(
@@ -117,13 +174,13 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
     medicine && !DOSAGE_FORMS.includes(medicine.dosage_form) ? medicine.dosage_form : ''
   )
   const [strengthOther, setStrengthOther] = useState(
-    medicine && !STRENGTH_PRESETS.includes(medicine.strength) ? medicine.strength : ''
+    medicine && !getStrengthOptions(medicine.dosage_form).includes(medicine.strength) ? medicine.strength : ''
   )
 
   // Derived state
   const isMedicineProduct = productType === 'Medicine'
 
-  const buildAuditHeaders = () => {
+  const buildAuditHeaders = (): Record<string, string> => {
     const user = getStoredUser()
     if (!user) return {}
 
@@ -163,6 +220,26 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
     setShowFormOther(false)
     setShowStrengthOther(false)
   }, [productType, medicine])
+
+  useEffect(() => {
+    if (!isMedicineProduct) return
+
+    const selectedForm = dosageForm === 'OTHER' ? formOther.trim() : dosageForm
+    if (!selectedForm) {
+      setShowStrengthOther(false)
+      return
+    }
+
+    const allowedStrengths = getStrengthOptions(selectedForm)
+    if (strength && strength !== 'OTHER' && !allowedStrengths.includes(strength)) {
+      setStrength('')
+    }
+
+    if (medicine && medicine.dosage_form === selectedForm && medicine.strength && !allowedStrengths.includes(medicine.strength)) {
+      setStrengthOther(medicine.strength)
+      setShowStrengthOther(true)
+    }
+  }, [dosageForm, formOther, isMedicineProduct, medicine, strength])
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -315,6 +392,8 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
       classification,
       product_type: 'Medicine',
       cost_price: parseFloat(formData.get('cost_price') as string) || 0,
+      wholesaler_price: parseFloat(formData.get('wholesaler_price') as string) || 0,
+      reseller_price: parseFloat(formData.get('reseller_price') as string) || 0,
       selling_price: parseFloat(formData.get('selling_price') as string),
       quantity_in_stock: parsedQuantity,
       expiry_date: formData.get('expiry_date') as string,
@@ -547,7 +626,9 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
             </div>
 
             <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">Strength / Size *</label>
+              <label className="mb-1 block text-sm font-medium text-slate-700">
+                {getStrengthLabel(dosageForm === 'OTHER' ? formOther.trim() : dosageForm)}
+              </label>
               <select
                 name="strength"
                 value={strength}
@@ -558,7 +639,7 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
                 className="input-field"
               >
                 <option value="">Select strength</option>
-                {STRENGTH_PRESETS.map((s) => (
+                {getStrengthOptions(dosageForm === 'OTHER' ? formOther.trim() : dosageForm).map((s) => (
                   <option key={s} value={s}>
                     {s}
                   </option>
@@ -568,7 +649,11 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
               {showStrengthOther && (
                 <input
                   type="text"
-                  placeholder="e.g. 750mg, 15mL, 2%"
+                  placeholder={
+                    dosageForm === 'Syrup' || dosageForm === 'Suspension' || dosageForm === 'Liquid'
+                      ? 'e.g. 150mL, 1L'
+                      : 'e.g. 750mg, 15mL, 2%'
+                  }
                   value={strengthOther}
                   onChange={(e) => setStrengthOther(e.target.value)}
                   className="input-field mt-2"
@@ -597,6 +682,32 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
               className="input-field"
             />
             <p className="mt-1 text-xs text-slate-500">Optional - for profit reports</p>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700">Wholesaler Price (₱)</label>
+            <input
+              type="number"
+              name="wholesaler_price"
+              step="0.01"
+              min="0"
+              placeholder="Price for wholesaler"
+              defaultValue={(medicine as any)?.wholesaler_price}
+              className="input-field"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700">Reseller Price (₱)</label>
+            <input
+              type="number"
+              name="reseller_price"
+              step="0.01"
+              min="0"
+              placeholder="Price for reseller"
+              defaultValue={(medicine as any)?.reseller_price}
+              className="input-field"
+            />
           </div>
 
           <div>

@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { NextRequest, NextResponse } from 'next/server'
+import { getAuditActorLabel } from '@/lib/audit'
 
 function parseBatchId(rawId: string) {
   const batchId = parseInt(rawId, 10)
@@ -120,6 +121,58 @@ export async function PUT(
     })
 
     await syncMedicineFromBatches(updatedBatch.medicine_id)
+
+    // Create an audit log entry for batch edits (so admins can see modifications)
+    try {
+      const actorLabel = getAuditActorLabel(request)
+
+      const changes: any = {}
+      if ((existingBatch.batch_number ?? '') !== (data.batch_number ?? existingBatch.batch_number)) {
+        changes.batch_number = { old: existingBatch.batch_number, new: data.batch_number }
+      }
+
+      const oldExpiry = existingBatch.expiry_date ? existingBatch.expiry_date.toISOString().slice(0, 10) : null
+      const newExpiry = data.expiry_date ? String(data.expiry_date) : oldExpiry
+      if (oldExpiry !== newExpiry) {
+        changes.expiry_date = { old: oldExpiry, new: newExpiry }
+      }
+
+      const oldSupplier = existingBatch.supplier_id ?? null
+      const newSupplier = supplierId ?? null
+      if (oldSupplier !== newSupplier) {
+        changes.supplier_id = { old: oldSupplier, new: newSupplier }
+      }
+
+      if (existingBatch.cost_price !== (data.cost_price !== undefined && data.cost_price !== null ? Number(data.cost_price) : existingBatch.cost_price)) {
+        changes.cost_price = { old: existingBatch.cost_price, new: data.cost_price }
+      }
+
+      if (existingBatch.selling_price !== (data.selling_price !== undefined && data.selling_price !== null ? Number(data.selling_price) : existingBatch.selling_price)) {
+        changes.selling_price = { old: existingBatch.selling_price, new: data.selling_price }
+      }
+
+      const oldNotes = existingBatch.notes ?? null
+      const newNotes = data.notes !== undefined ? (data.notes || null) : oldNotes
+      if (oldNotes !== newNotes) {
+        changes.notes = { old: oldNotes, new: newNotes }
+      }
+
+      if (Object.keys(changes).length > 0) {
+        const medicine = await prisma.medicine.findUnique({ where: { id: updatedBatch.medicine_id }, select: { medicine_name: true } })
+
+        await prisma.medicineAuditLog.create({
+          data: {
+            medicine_id: updatedBatch.medicine_id,
+            medicine_name: medicine?.medicine_name ?? `Batch #${updatedBatch.batch_number}`,
+            action: 'EDIT',
+            user_type: actorLabel,
+            changes: JSON.stringify(changes),
+          },
+        })
+      }
+    } catch (err) {
+      console.error('Failed to create batch audit log:', err)
+    }
 
     return NextResponse.json(updatedBatch)
   } catch (error) {

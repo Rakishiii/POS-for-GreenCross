@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { getStoredUser, type SessionUser } from '@/lib/session'
 import ErrorModal from '@/app/components/ErrorModal'
+import FailedQueuedSales from './FailedQueuedSales'
+import { getPriceByMode, usePriceMode } from '@/lib/pricing'
 import {
   OFFLINE_QUEUE_EVENT,
   applySaleToMedicineCache,
@@ -23,9 +25,41 @@ type Medicine = {
   strength?: string | null
   selling_price: number
   quantity_in_stock: number
+  batches?: Array<{
+    id: number
+    quantity_remaining: number
+    is_active?: boolean
+    batch_number?: string
+    expiry_date?: string | Date | null
+  }>
 }
 
-type CartItem = Medicine & { cart_quantity: number }
+type CartItem = Medicine & {
+  cart_key: string
+  cart_quantity: number
+  unit_price: number
+  batch_id?: number | null
+  promotion_id?: number | null
+  promotion?: AppliedPromotion | null
+  sale_label: string
+}
+type AppliedPromotion = {
+  id: number
+  name: string
+  type: string
+  value?: number | null
+  rule?: any
+  eligibleQuantity?: number
+  batchId?: number | null
+  batchNumber?: string | null
+  batchRemaining?: number | null
+}
+
+type StockBreakdown = {
+  regularStock: number
+  promoStock: number
+  promoBatchId: number | null
+}
 
 const formatCurrency = (value: number) =>
   new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(value)
@@ -35,7 +69,7 @@ export default function POSPage() {
   const [searchQuery, setSearchQuery] = useState('')
   const [searchResults, setSearchResults] = useState<Medicine[]>([])
   const [cart, setCart] = useState<CartItem[]>([])
-  const [editQty, setEditQty] = useState<Record<number, string>>({})
+  const [editQty, setEditQty] = useState<Record<string, string>>({})
   const [alerts, setAlerts] = useState<string[]>([])
   const [discountType, setDiscountType] = useState<'none' | 'senior' | 'custom'>('none')
   const [customDiscount, setCustomDiscount] = useState<number>(0)
@@ -46,9 +80,51 @@ export default function POSPage() {
   const [isOffline, setIsOffline] = useState<boolean>(typeof window !== 'undefined' ? !navigator.onLine : false)
   const [queuedSalesCount, setQueuedSalesCount] = useState<number>(0)
   const [isSyncingQueuedSales, setIsSyncingQueuedSales] = useState(false)
+  const [showFailedModal, setShowFailedModal] = useState(false)
   const [currentUser, setCurrentUser] = useState<SessionUser | null>(null)
+  const [priceMode] = usePriceMode()
+  const [promotionsMap, setPromotionsMap] = useState<Record<number, AppliedPromotion | null>>({})
 
-  const buildAuditHeaders = () => {
+  const loadPromotions = useCallback(async () => {
+    try {
+      const res = await fetch('/api/promotions?active=true')
+      if (!res.ok) return
+      const data = await res.json()
+      const map: Record<number, AppliedPromotion | null> = {}
+      data.forEach((p: any) => {
+        ;(p.targets || []).forEach((t: any) => {
+          const medId = t.batch?.medicine?.id
+          if (medId && !map[medId]) {
+            map[medId] = {
+              id: p.id,
+              name: p.name,
+              type: p.type,
+              value: p.value,
+                rule: p.rule,
+              eligibleQuantity: t.batch?.quantity_remaining ?? 0,
+              batchId: t.batch?.id ?? null,
+              batchNumber: t.batch?.batch_number ?? null,
+                batchRemaining: t.batch?.quantity_remaining ?? null,
+            }
+          }
+        })
+      })
+      setPromotionsMap(map)
+    } catch {
+      // ignore
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadPromotions()
+  }, [loadPromotions])
+
+  // allow reloading promotions when searching so new promos appear without page reload
+  const reloadPromotions = useCallback(async () => {
+    await loadPromotions()
+  }, [loadPromotions])
+
+  const buildAuditHeaders = (): Record<string, string> => {
     if (!currentUser) return {}
 
     return {
@@ -107,6 +183,8 @@ export default function POSPage() {
       setSearchResults([])
       return
     }
+    // refresh promotions so recently-created promos are visible without reload
+    void reloadPromotions()
     const res = await searchCachedMedicines(q)
     setSearchResults(res)
   }, [])
@@ -126,30 +204,114 @@ export default function POSPage() {
     return medicine.generic_name || ''
   }, [])
 
-  const addToCart = useCallback((m: Medicine) => {
-    setCart((prev) => {
-      const existing = prev.find((p) => p.id === m.id)
-      if (existing) {
-        return prev.map((p) => (p.id === m.id ? { ...p, cart_quantity: Math.min(p.cart_quantity + 1, p.quantity_in_stock) } : p))
+  const getPromotionLabel = useCallback((promotion: AppliedPromotion | null | undefined) => {
+    if (!promotion) return ''
+    if (promotion.type === 'percent' && promotion.value !== null && promotion.value !== undefined) {
+      return `${promotion.value}% off`
+    }
+    if (promotion.type === 'fixed' && promotion.value !== null && promotion.value !== undefined) {
+      return `-${formatCurrency(promotion.value)}`
+    }
+    return promotion.name
+  }, [])
+
+  const getPromotionPricing = useCallback((medicine: Medicine) => {
+    const basePrice = getPriceByMode(medicine as any, priceMode)
+    const promotion = promotionsMap[medicine.id]
+
+    if (!promotion) {
+      return {
+        basePrice,
+        promoPrice: null as number | null,
+        promotion: null,
       }
-      return [{ ...m, cart_quantity: 1 }, ...prev]
+    }
+
+    if (promotion.type === 'percent' && promotion.value) {
+      const promoPrice = Math.max(0, basePrice * (1 - promotion.value / 100))
+      return { basePrice, promoPrice, promotion }
+    }
+
+    if (promotion.type === 'fixed' && promotion.value) {
+      const promoPrice = Math.max(0, basePrice - promotion.value)
+      return { basePrice, promoPrice, promotion }
+    }
+
+    return {
+      basePrice,
+      promoPrice: basePrice,
+      promotion,
+    }
+  }, [priceMode, promotionsMap])
+
+  const getStockBreakdown = useCallback((medicine: Medicine): StockBreakdown => {
+    const promotion = promotionsMap[medicine.id]
+    const activeBatches = [...(medicine.batches ?? [])]
+      .filter((batch) => batch.is_active !== false && batch.quantity_remaining > 0)
+      .sort((a, b) => {
+        const aTime = a.expiry_date ? new Date(a.expiry_date).getTime() : 0
+        const bTime = b.expiry_date ? new Date(b.expiry_date).getTime() : 0
+        return aTime - bTime
+      })
+
+    const promoBatchId = promotion?.batchId ?? null
+    const promoStock = promoBatchId
+      ? activeBatches.find((batch) => batch.id === promoBatchId)?.quantity_remaining ?? 0
+      : 0
+    const regularStock = activeBatches
+      .filter((batch) => batch.id !== promoBatchId)
+      .reduce((sum, batch) => sum + batch.quantity_remaining, 0)
+
+    return {
+      regularStock: promotion ? regularStock : medicine.quantity_in_stock,
+      promoStock,
+      promoBatchId,
+    }
+  }, [promotionsMap])
+
+  const addToCart = useCallback((payload: {
+    medicine: Medicine
+    cartKey: string
+    unitPrice: number
+    availableStock: number
+    batchId?: number | null
+    promotion?: AppliedPromotion | null
+    saleLabel: string
+  }) => {
+    const { medicine, cartKey, unitPrice, availableStock, batchId, promotion, saleLabel } = payload
+    setCart((prev) => {
+      const existing = prev.find((p) => p.cart_key === cartKey)
+      if (existing) {
+        return prev.map((p) => (p.cart_key === cartKey ? { ...p, cart_quantity: Math.min(p.cart_quantity + 1, p.quantity_in_stock) } : p))
+      }
+      return [{
+        ...medicine,
+        cart_key: cartKey,
+        cart_quantity: 1,
+        quantity_in_stock: availableStock,
+        unit_price: unitPrice,
+        batch_id: batchId ?? null,
+        promotion_id: promotion?.id ?? null,
+        promotion: promotion ?? undefined,
+        sale_label: saleLabel,
+      }, ...prev]
     })
+  }, [getPromotionPricing])
+
+  const updateQuantity = useCallback((cartKey: string, qty: number) => {
+    setCart((prev) => prev.map((p) => (p.cart_key === cartKey ? { ...p, cart_quantity: Math.max(1, Math.min(qty, p.quantity_in_stock)) } : p)))
   }, [])
 
-  const updateQuantity = useCallback((id: number, qty: number) => {
-    setCart((prev) => prev.map((p) => (p.id === id ? { ...p, cart_quantity: Math.max(1, Math.min(qty, p.quantity_in_stock)) } : p)))
-  }, [])
-
-  const removeFromCart = useCallback((id: number) => setCart((prev) => prev.filter((p) => p.id !== id)), [])
+  const removeFromCart = useCallback((cartKey: string) => setCart((prev) => prev.filter((p) => p.cart_key !== cartKey)), [])
 
   const calculateTotal = useCallback(() => {
-    const subtotal = cart.reduce((s, it) => s + it.selling_price * it.cart_quantity, 0)
+    const subtotal = cart.reduce((s, it) => s + it.unit_price * it.cart_quantity, 0)
     let discountAmount = 0
     if (discountType === 'senior') discountAmount = subtotal * 0.2
     if (discountType === 'custom') discountAmount = (customDiscount / 100) * subtotal
     const finalTotal = Math.max(0, subtotal - discountAmount)
     return { subtotal, discountAmount, finalTotal }
-  }, [cart, discountType, customDiscount])
+  }, [cart, customDiscount, discountType])
 
   const resetAfterQueuedSale = useCallback(() => {
     setCart([])
@@ -187,6 +349,28 @@ export default function POSPage() {
 
     setIsProcessing(true)
     const { subtotal, discountAmount, finalTotal } = calculateTotal()
+    const saleItems: SalePayload['items'] = cart.map((item) => {
+      let stock_quantity = item.cart_quantity
+      try {
+        const rule = item.promotion?.rule ?? null
+        if (item.promotion && item.promotion.type === 'bogo' && rule) {
+          const parsed = typeof rule === 'string' ? JSON.parse(rule) : rule
+          const buyQ = Number(parsed?.buyQuantity || 1)
+          const getQ = Number(parsed?.getQuantity || 0)
+          stock_quantity = item.cart_quantity * (buyQ + getQ)
+        }
+      } catch (e) {
+        stock_quantity = item.cart_quantity
+      }
+
+      return {
+        medicine_id: item.id,
+        batch_id: item.batch_id ?? null,
+        quantity: item.cart_quantity,
+        stock_quantity,
+        price: item.unit_price,
+      }
+    })
 
     const saleData: SalePayload = {
       total_amount: subtotal,
@@ -195,7 +379,7 @@ export default function POSPage() {
       payment_method: paymentMethod,
       pharmacist_name: currentUser.name,
       user_id: currentUser.id,
-      items: cart.map((item) => ({ medicine_id: item.id, quantity: item.cart_quantity, price: item.selling_price })),
+      items: saleItems,
     }
 
     if (typeof window !== 'undefined' && !window.navigator.onLine) {
@@ -255,6 +439,9 @@ export default function POSPage() {
           {isOffline && <p>Offline mode is active. Sales will be queued on this tablet until connection is back.</p>}
           {!isOffline && isSyncingQueuedSales && <p>Back online. Syncing {queuedSalesCount} queued sale(s)...</p>}
           {!isOffline && !isSyncingQueuedSales && queuedSalesCount > 0 && <p>{queuedSalesCount} queued sale(s) are waiting to sync.</p>}
+          <div className="mt-2">
+            <button onClick={() => setShowFailedModal(true)} className="rounded-md bg-rose-50 px-2 py-1 text-sm font-semibold text-rose-700 hover:bg-rose-100">Manage failed queued sales</button>
+          </div>
         </div>
       )}
 
@@ -276,22 +463,59 @@ export default function POSPage() {
 
             {searchResults.length > 0 && (
               <div className="mt-3 max-h-56 overflow-y-auto rounded-lg border border-slate-200">
-                {searchResults.map((medicine) => (
-                  <button
-                    key={medicine.id}
-                    onClick={() => addToCart(medicine)}
-                    className="flex w-full items-start justify-between border-b border-slate-100 px-3 py-2.5 text-left hover:bg-slate-50 last:border-b-0"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="text-sm font-medium text-slate-900">{medicine.medicine_name}</div>
-                      <div className="text-xs text-slate-500">{getGenericDisplay(medicine)} - {medicine.strength}</div>
+                {searchResults.map((medicine) => {
+                  const promotionPricing = getPromotionPricing(medicine)
+                  const promo = promotionPricing.promotion
+                  const stockBreakdown = getStockBreakdown(medicine)
+                  const regularKey = `medicine-${medicine.id}-regular`
+                  const promoKey = stockBreakdown.promoBatchId ? `medicine-${medicine.id}-promo-${stockBreakdown.promoBatchId}` : null
+                  return (
+                    <div key={medicine.id} className="border-b border-slate-100 px-3 py-2.5 last:border-b-0">
+                      <div className="mb-2 min-w-0">
+                        <div className="text-sm font-medium text-slate-900">{medicine.medicine_name}</div>
+                        <div className="text-xs text-slate-500">
+                          {getGenericDisplay(medicine)} - {medicine.strength}
+                        </div>
+                      </div>
+
+                      <div className="space-y-2">
+                        <button
+                          type="button"
+                          onClick={() => addToCart({ medicine, cartKey: regularKey, unitPrice: promotionPricing.basePrice, availableStock: stockBreakdown.regularStock, saleLabel: 'Regular' })}
+                          disabled={stockBreakdown.regularStock <= 0}
+                          className="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 text-left hover:border-emerald-300 hover:bg-emerald-50/60 disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          <div>
+                            <div className="text-sm font-semibold text-slate-800">Regular</div>
+                            <div className="text-xs text-slate-500">Regular stock: {stockBreakdown.regularStock}</div>
+                          </div>
+                          <div className="text-right">
+                            <div className="text-sm font-semibold text-emerald-700">{formatCurrency(promotionPricing.basePrice)}</div>
+                            <div className="text-[11px] font-medium text-slate-500">Add regular</div>
+                          </div>
+                        </button>
+
+                        {promo && stockBreakdown.promoBatchId && promotionPricing.promoPrice !== null && (
+                          <button
+                            type="button"
+                            onClick={() => addToCart({ medicine, cartKey: promoKey!, unitPrice: promotionPricing.promoPrice!, availableStock: stockBreakdown.promoStock, batchId: stockBreakdown.promoBatchId, promotion: promo, saleLabel: 'Promo' })}
+                            disabled={stockBreakdown.promoStock <= 0}
+                            className="flex w-full items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-left hover:border-emerald-400 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-60"
+                          >
+                            <div className="min-w-0">
+                              <div className="text-sm font-semibold text-emerald-800">Promo batch #{promo.batchNumber}</div>
+                              <div className="text-xs text-emerald-700/80">{getPromotionLabel(promo)} · {stockBreakdown.promoStock} unit(s)</div>
+                            </div>
+                            <div className="text-right">
+                              <div className="text-sm font-semibold text-emerald-800">{formatCurrency(promotionPricing.promoPrice!)}</div>
+                              <div className="text-[11px] font-medium text-emerald-700">Add promo</div>
+                            </div>
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    <div className="ml-2 text-right">
-                      <div className="text-sm font-semibold text-emerald-700">{formatCurrency(medicine.selling_price)}</div>
-                      <div className="text-xs text-slate-500">Stock: {medicine.quantity_in_stock}</div>
-                    </div>
-                  </button>
-                ))}
+                  )
+                })}
               </div>
             )}
           </div>
@@ -313,34 +537,41 @@ export default function POSPage() {
             ) : (
               <div className="mt-3 space-y-2">
                 {cart.map((item) => (
-                  <div key={item.id} className="flex flex-col gap-2 rounded-lg border border-slate-200 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+                  <div key={item.cart_key} className="flex flex-col gap-2 rounded-lg border border-slate-200 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-slate-900">{item.medicine_name}</p>
                       <p className="text-xs text-slate-500">{item.strength}</p>
-                      <p className="mt-1 text-xs text-slate-600">{formatCurrency(item.selling_price)} x {item.cart_quantity} = <span className="font-semibold text-emerald-700">{formatCurrency(item.selling_price * item.cart_quantity)}</span></p>
+                      <p className="mt-1 text-xs text-slate-600">
+                        {item.sale_label}: {formatCurrency(item.unit_price)} x {item.cart_quantity} = <span className="font-semibold text-emerald-700">{formatCurrency(item.unit_price * item.cart_quantity)}</span>
+                      </p>
+                      {item.promotion && (
+                        <p className="mt-1 text-xs text-emerald-700">
+                          {item.promotion.name}: {getPromotionLabel(item.promotion)}
+                        </p>
+                      )}
                     </div>
                     <div className="flex items-center gap-2">
                       <input
                         type="number"
-                        value={editQty[item.id] ?? String(item.cart_quantity)}
-                        onChange={(e) => setEditQty((s) => ({ ...s, [item.id]: e.target.value }))}
+                        value={editQty[item.cart_key] ?? String(item.cart_quantity)}
+                        onChange={(e) => setEditQty((s) => ({ ...s, [item.cart_key]: e.target.value }))}
                         onBlur={() => {
-                          const raw = editQty[item.id]
+                          const raw = editQty[item.cart_key]
                           if (raw === undefined) return
                           const parsed = Number(raw)
                           if (!raw || Number.isNaN(parsed)) {
                             // reset to existing quantity
                             setEditQty((s) => {
                               const copy = { ...s }
-                              delete copy[item.id]
+                              delete copy[item.cart_key]
                               return copy
                             })
                             return
                           }
-                          updateQuantity(item.id, parsed)
+                          updateQuantity(item.cart_key, parsed)
                           setEditQty((s) => {
                             const copy = { ...s }
-                            delete copy[item.id]
+                            delete copy[item.cart_key]
                             return copy
                           })
                         }}
@@ -353,7 +584,7 @@ export default function POSPage() {
                         max={item.quantity_in_stock}
                         className="w-16 rounded-md border border-slate-300 px-2 py-1.5 text-center text-sm"
                       />
-                      <button onClick={() => removeFromCart(item.id)} className="rounded-md px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 hover:text-red-800">Remove</button>
+                      <button onClick={() => removeFromCart(item.cart_key)} className="rounded-md px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 hover:text-red-800">Remove</button>
                     </div>
                   </div>
                 ))}
@@ -396,6 +627,7 @@ export default function POSPage() {
       </div>
 
       <ErrorModal open={!!modalMessage} title={modalTitle || 'Notice'} message={modalMessage} onClose={() => setModalMessage(null)} />
+      <FailedQueuedSales open={showFailedModal} onClose={() => setShowFailedModal(false)} onSynced={() => { void refreshQueueCount(); }} />
     </div>
   )
 }

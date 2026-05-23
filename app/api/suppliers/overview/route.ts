@@ -46,6 +46,8 @@ export async function GET() {
               category: true,
               classification: true,
               cost_price: true,
+              wholesaler_price: true,
+              reseller_price: true,
               selling_price: true,
               quantity_in_stock: true,
               expiry_date: true,
@@ -68,6 +70,8 @@ export async function GET() {
           category: true,
           classification: true,
           cost_price: true,
+          wholesaler_price: true,
+          reseller_price: true,
           selling_price: true,
           quantity_in_stock: true,
           expiry_date: true,
@@ -78,9 +82,12 @@ export async function GET() {
 
     const batchesBySupplier = new Map<number, typeof batches>()
     for (const batch of batches) {
-      const current = batchesBySupplier.get(batch.supplier_id) ?? []
+      if (batch.supplier_id == null) continue
+
+      const supplierId = batch.supplier_id
+      const current = batchesBySupplier.get(supplierId) ?? []
       current.push(batch)
-      batchesBySupplier.set(batch.supplier_id, current)
+      batchesBySupplier.set(supplierId, current)
     }
 
     const medicinesBySupplier = new Map<number, typeof medicines>()
@@ -141,6 +148,8 @@ export async function GET() {
           batch_number: batch.batch_number,
           expiry_date: batch.expiry_date,
           cost_price: batch.cost_price,
+          wholesaler_price: batch.wholesaler_price,
+          reseller_price: batch.reseller_price,
           selling_price: batch.selling_price,
           quantity_received: batch.quantity_received,
           quantity_remaining: batch.quantity_remaining,

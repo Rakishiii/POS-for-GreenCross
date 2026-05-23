@@ -1,0 +1,5 @@
+ALTER TABLE "Medicine" ADD COLUMN "wholesaler_price" REAL NOT NULL DEFAULT 0;
+ALTER TABLE "Medicine" ADD COLUMN "reseller_price" REAL NOT NULL DEFAULT 0;
+
+ALTER TABLE "Batch" ADD COLUMN "wholesaler_price" REAL NOT NULL DEFAULT 0;
+ALTER TABLE "Batch" ADD COLUMN "reseller_price" REAL NOT NULL DEFAULT 0;

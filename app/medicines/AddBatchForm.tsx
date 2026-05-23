@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import ErrorModal from '@/app/components/ErrorModal'
+import { getPriceByMode, usePriceMode } from '@/lib/pricing'
 import { MAX_STOCK_QUANTITY } from '@/lib/validation'
 
 type Medicine = {
@@ -39,9 +40,12 @@ export default function AddBatchForm() {
     quantity_received: '',
     expiry_date: '',
     cost_price: '',
+    wholesaler_price: '',
+    reseller_price: '',
     selling_price: '',
     notes: '',
   })
+  const [priceMode] = usePriceMode()
 
   useEffect(() => {
     const selectedMedicine = medicines.find((medicine) => medicine.id === parseInt(formData.medicine_id))
@@ -50,6 +54,8 @@ export default function AddBatchForm() {
     setFormData((prev) => ({
       ...prev,
       cost_price: prev.cost_price || String(selectedMedicine.cost_price ?? 0),
+      wholesaler_price: prev.wholesaler_price || String((selectedMedicine as any).wholesaler_price ?? 0),
+      reseller_price: prev.reseller_price || String((selectedMedicine as any).reseller_price ?? 0),
       selling_price: prev.selling_price || String(selectedMedicine.selling_price ?? 0),
       expiry_date: prev.expiry_date || (selectedMedicine.expiry_date ? selectedMedicine.expiry_date.slice(0, 10) : ''),
     }))
@@ -65,7 +71,7 @@ export default function AddBatchForm() {
     if (!selectedMedicine) return
 
     setMedicineSearch(
-      `${selectedMedicine.medicine_name} (Stock: ${selectedMedicine.quantity_in_stock}, Price: ₱${selectedMedicine.selling_price.toFixed(2)})`
+      `${selectedMedicine.medicine_name} (Stock: ${selectedMedicine.quantity_in_stock}, Price: ${new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(getPriceByMode(selectedMedicine as any, priceMode))})`
     )
   }, [formData.medicine_id, medicines])
 
@@ -190,8 +196,10 @@ export default function AddBatchForm() {
         quantity_received: quantityReceived,
         quantity_remaining: quantityReceived,
         expiry_date: formData.expiry_date,
-        cost_price: parseFloat(formData.cost_price),
-        selling_price: parseFloat(formData.selling_price),
+          cost_price: parseFloat(formData.cost_price),
+          wholesaler_price: parseFloat(formData.wholesaler_price || '0'),
+          reseller_price: parseFloat(formData.reseller_price || '0'),
+          selling_price: parseFloat(formData.selling_price),
         notes: formData.notes || null,
       }
 
@@ -265,7 +273,7 @@ export default function AddBatchForm() {
                     >
                       <span className="block font-medium text-slate-900">{med.medicine_name}</span>
                       <span className="block text-xs text-slate-500">
-                        Stock: {med.quantity_in_stock} | Price: ₱{med.selling_price.toFixed(2)} | Expiry: {med.expiry_date ? new Date(med.expiry_date).toLocaleDateString('en-PH') : 'N/A'}
+                        Stock: {med.quantity_in_stock} | Price: {new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(getPriceByMode(med as any, priceMode))} | Expiry: {med.expiry_date ? new Date(med.expiry_date).toLocaleDateString('en-PH') : 'N/A'}
                       </span>
                     </button>
                   ))
@@ -369,6 +377,40 @@ export default function AddBatchForm() {
               min="0"
               step="0.01"
               required
+              className="input-field mt-1"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="wholesaler_price" className="block text-sm font-semibold text-slate-900">
+              Wholesaler Price (per pc)
+            </label>
+            <input
+              type="number"
+              id="wholesaler_price"
+              name="wholesaler_price"
+              value={formData.wholesaler_price}
+              onChange={handleChange}
+              placeholder="e.g., 9.50"
+              min="0"
+              step="0.01"
+              className="input-field mt-1"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="reseller_price" className="block text-sm font-semibold text-slate-900">
+              Reseller Price (per pc)
+            </label>
+            <input
+              type="number"
+              id="reseller_price"
+              name="reseller_price"
+              value={formData.reseller_price}
+              onChange={handleChange}
+              placeholder="e.g., 10.00"
+              min="0"
+              step="0.01"
               className="input-field mt-1"
             />
           </div>

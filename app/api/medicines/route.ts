@@ -67,45 +67,67 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: reorderLevel.error }, { status: 400 })
     }
 
-    let supplierId = null
-    if (data.supplier_name && data.supplier_name.trim()) {
-      const supplierName = data.supplier_name.trim()
-      const existingSupplier = await prisma.supplier.findFirst({
-        where: {
-          supplier_name: supplierName,
-          is_active: true,
-        },
-      })
+    const medicine = await prisma.$transaction(async (tx) => {
+      let supplierId = null
+      if (data.supplier_name && data.supplier_name.trim()) {
+        const supplierName = data.supplier_name.trim()
+        const existingSupplier = await tx.supplier.findFirst({
+          where: {
+            supplier_name: supplierName,
+            is_active: true,
+          },
+        })
 
-      const supplier = existingSupplier ?? await prisma.supplier.create({
+        const supplier = existingSupplier ?? await tx.supplier.create({
+          data: {
+            supplier_name: supplierName,
+          },
+        })
+
+        supplierId = supplier.id
+      }
+
+      const createdMedicine = await tx.medicine.create({
         data: {
-          supplier_name: supplierName,
+          medicine_name: data.medicine_name,
+          generic_name: (Array.isArray(data.generic_names) ? (data.generic_names[0] || null) : (data.generic_name || null)),
+          generic_names: Array.isArray(data.generic_names)
+            ? JSON.stringify(data.generic_names)
+            : (data.generic_name ? JSON.stringify([data.generic_name]) : null),
+          dosage_form: data.dosage_form || 'N/A',
+          strength: data.strength || 'N/A',
+          category: data.category || 'Other',
+          classification: data.classification || 'N/A',
+          product_type: data.product_type || 'Medicine',
+          cost_price: data.cost_price || 0,
+          wholesaler_price: data.wholesaler_price || 0,
+          reseller_price: data.reseller_price || 0,
+          selling_price: data.selling_price,
+          quantity_in_stock: stockQuantity.value,
+          expiry_date: new Date(data.expiry_date),
+          reorder_level: reorderLevel.value,
+          requires_prescription: data.requires_prescription || false,
+          supplier_id: supplierId,
         },
       })
 
-      supplierId = supplier.id
-    }
+      await tx.batch.create({
+        data: {
+          medicine_id: createdMedicine.id,
+          batch_number: `AUTO-${createdMedicine.id}`,
+          expiry_date: new Date(data.expiry_date),
+          supplier_id: supplierId,
+          cost_price: data.cost_price || 0,
+          wholesaler_price: data.wholesaler_price || 0,
+          reseller_price: data.reseller_price || 0,
+          selling_price: data.selling_price,
+          quantity_received: stockQuantity.value,
+          quantity_remaining: stockQuantity.value,
+          notes: 'Auto-created from medicine entry',
+        },
+      })
 
-    const medicine = await prisma.medicine.create({
-      data: {
-        medicine_name: data.medicine_name,
-        generic_name: (Array.isArray(data.generic_names) ? (data.generic_names[0] || null) : (data.generic_name || null)),
-        generic_names: Array.isArray(data.generic_names)
-          ? JSON.stringify(data.generic_names)
-          : (data.generic_name ? JSON.stringify([data.generic_name]) : null),
-        dosage_form: data.dosage_form || 'N/A',
-        strength: data.strength || 'N/A',
-        category: data.category || 'Other',
-        classification: data.classification || 'N/A',
-        product_type: data.product_type || 'Medicine',
-        cost_price: data.cost_price || 0,
-        selling_price: data.selling_price,
-        quantity_in_stock: stockQuantity.value,
-        expiry_date: new Date(data.expiry_date),
-        reorder_level: reorderLevel.value,
-        requires_prescription: data.requires_prescription || false,
-        supplier_id: supplierId,
-      },
+      return createdMedicine
     })
 
     return NextResponse.json(medicine)

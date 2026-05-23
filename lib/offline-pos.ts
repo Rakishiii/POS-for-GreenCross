@@ -23,7 +23,9 @@ export type SalePayload = {
   user_id?: number
   items: Array<{
     medicine_id: number
+    batch_id?: number | null
     quantity: number
+    stock_quantity?: number
     price: number
   }>
 }
@@ -46,6 +48,7 @@ const OFFLINE_DB_NAME = 'greencross-pharmacy-pos-offline'
 const OFFLINE_DB_VERSION = 1
 const SALE_QUEUE_STORE = 'saleQueue'
 const MEDICINES_STORE = 'medicines'
+const FAILED_SALES_STORE = 'failedSales'
 
 export const OFFLINE_QUEUE_EVENT = 'offline-queue-updated'
 
@@ -99,6 +102,9 @@ async function openOfflineDb() {
       if (!db.objectStoreNames.contains(MEDICINES_STORE)) {
         db.createObjectStore(MEDICINES_STORE, { keyPath: 'id' })
       }
+      if (!db.objectStoreNames.contains(FAILED_SALES_STORE)) {
+        db.createObjectStore(FAILED_SALES_STORE, { keyPath: 'id' })
+      }
     }
 
     request.onsuccess = () => resolve(request.result)
@@ -136,11 +142,28 @@ async function removeQueuedSale(saleId: string) {
   })
 }
 
+async function moveToFailedStore(entry: QueuedSale, reason?: string) {
+  if (!isBrowser()) return
+  await withStore<void>(FAILED_SALES_STORE, 'readwrite', async (store) => {
+    store.put({ ...entry, failedAt: Date.now(), reason: reason ?? 'Unknown' } as any)
+  })
+}
+
 export async function getQueuedSalesCount() {
   if (!isBrowser()) return 0
   return withStore<number>(SALE_QUEUE_STORE, 'readonly', (store) =>
     requestToPromise<number>(store.count())
   )
+}
+
+export async function getFailedSales() {
+  if (!isBrowser()) return []
+  return withStore<any[]>(FAILED_SALES_STORE, 'readonly', (store) => requestToPromise<any[]>(store.getAll()))
+}
+
+export async function removeFailedSale(id: string) {
+  if (!isBrowser()) return
+  await withStore<void>(FAILED_SALES_STORE, 'readwrite', async (store) => store.delete(id))
 }
 
 export async function cacheMedicines(medicines: OfflineMedicine[]) {
@@ -199,7 +222,8 @@ export async function applySaleToMedicineCache(payload: SalePayload) {
 
       if (!medicine) continue
 
-      medicine.quantity_in_stock = Math.max(0, medicine.quantity_in_stock - item.quantity)
+      const consume = (item as any).stock_quantity ?? item.quantity
+      medicine.quantity_in_stock = Math.max(0, medicine.quantity_in_stock - consume)
       store.put(medicine)
     }
   })
@@ -254,7 +278,18 @@ export async function syncQueuedSales(): Promise<SyncResult> {
         })
 
         if (!response.ok) {
-          // Keep failed entries in the queue for manual follow-up.
+          // If the server reports a permanent validation error (eg. insufficient stock),
+          // move this queued sale to the failed store so it won't be retried endlessly.
+          const text = await response.text().catch(() => '')
+          const isPermanent = response.status >= 400 && response.status < 500
+          if (isPermanent) {
+            await moveToFailedStore(queuedSale, text || `HTTP ${response.status}`)
+            await removeQueuedSale(queuedSale.id)
+          }
+          // For server 5xx or network issues, stop processing further to preserve order.
+          if (response.status >= 500) {
+            break
+          }
           continue
         }
 

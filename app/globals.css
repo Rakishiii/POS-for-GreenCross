@@ -11,6 +11,10 @@
     --text-muted: #475569;
     --brand: #0f766e;
     --brand-strong: #0f5f57;
+    --sage-100: #e6f6ea;
+    --sage-300: #9ae6b4;
+    --sage-600: #2f855a;
+    --sage-800: #166534;
     --font-jakarta: "Segoe UI", Arial, sans-serif;
     --font-space: "Segoe UI", Arial, sans-serif;
   }
@@ -66,6 +70,88 @@
 
   .input-field {
     @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30;
+  }
+
+  /* Make select dropdown highlights use a sage/green accent where supported */
+  select,
+  .input-field,
+  .select-price-mode {
+    accent-color: #9ae6b4; /* sage green */
+  }
+
+  /* Attempt to style option hover/checked in browsers that allow it */
+  option {
+    background-color: #ffffff;
+    color: var(--text-primary);
+  }
+
+  option:hover,
+  option:checked {
+    background-color: #e6f6ea; /* light sage */
+    color: #064e3b; /* dark green text */
+  }
+
+  /* IE/Edge arrow fix */
+  select::-ms-expand {
+    color: #fff;
+  }
+
+  .select-price-mode {
+    @apply block w-full rounded-lg border border-emerald-300 bg-emerald-900/30 px-3 py-2 text-sm font-semibold text-emerald-50;
+    appearance: none;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+    background-position: calc(100% - 1rem) 50%, calc(100% - 0.75rem) 50%;
+    background-size: 0.45em 0.45em, 0.45em 0.45em;
+    background-repeat: no-repeat;
+    padding-right: 2.25rem;
+    box-shadow: none;
+  }
+
+  .select-price-mode:focus {
+    outline: none;
+    box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.12);
+    border-color: var(--sage-600);
+  }
+
+  /* Hover and selected styles for select controls */
+  select,
+  .input-field,
+  .select-price-mode {
+    accent-color: var(--sage-300);
+    transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+  }
+
+  /* hover: light sage background */
+  select:hover,
+  .select-price-mode:hover {
+    background-color: var(--sage-100);
+    color: var(--sage-800);
+    border-color: var(--sage-600);
+  }
+
+  /* focus/active/selected: darker green */
+  select:focus,
+  .select-price-mode:focus,
+  select:active,
+  .select-price-mode:active {
+    background-color: #d1f3dc;
+    border-color: var(--sage-800);
+    box-shadow: 0 0 0 6px rgba(22, 101, 52, 0.12);
+    color: var(--sage-800);
+  }
+
+  /* try to style options — might not be supported by all browsers */
+  option {
+    background-color: #ffffff;
+    color: var(--text-primary);
+  }
+
+  option:hover,
+  option:checked {
+    background-color: var(--sage-100);
+    color: var(--sage-800);
   }
 
   .badge-status {

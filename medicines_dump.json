@@ -1,0 +1,214 @@
+﻿{
+    "value":  [
+                  {
+                      "id":  1,
+                      "medicine_name":  "Amoxicillin",
+                      "generic_name":  "Amoxi",
+                      "generic_names":  [
+                                            "Amoxi",
+                                            "Muxi"
+                                        ],
+                      "dosage_form":  "Tablet",
+                      "strength":  "500mg",
+                      "category":  "Antibiotic",
+                      "classification":  "Branded",
+                      "product_type":  "Medicine",
+                      "cost_price":  11,
+                      "wholesaler_price":  13,
+                      "reseller_price":  14,
+                      "selling_price":  17,
+                      "quantity_in_stock":  998,
+                      "expiry_date":  "2026-06-01T00:00:00.000Z",
+                      "reorder_level":  50,
+                      "requires_prescription":  false,
+                      "supplier_id":  1,
+                      "is_active":  true,
+                      "created_at":  "2026-05-22T16:03:43.686Z",
+                      "updated_at":  "2026-05-22T16:40:01.914Z",
+                      "supplier":  {
+                                       "supplier_name":  "Rakishi"
+                                   },
+                      "batches":  [
+                                      {
+                                          "id":  1,
+                                          "medicine_id":  1,
+                                          "batch_number":  "11111111",
+                                          "expiry_date":  "2026-07-20T00:00:00.000Z",
+                                          "supplier_id":  1,
+                                          "cost_price":  0,
+                                          "wholesaler_price":  13,
+                                          "reseller_price":  14,
+                                          "selling_price":  0,
+                                          "quantity_received":  1000,
+                                          "quantity_remaining":  998,
+                                          "date_received":  "2026-05-22T16:23:11.704Z",
+                                          "notes":  null,
+                                          "is_active":  true,
+                                          "created_at":  "2026-05-22T16:23:11.704Z",
+                                          "updated_at":  "2026-05-22T16:40:01.912Z",
+                                          "supplier":  {
+                                                           "supplier_name":  "Rakishi"
+                                                       }
+                                      }
+                                  ]
+                  },
+                  {
+                      "id":  2,
+                      "medicine_name":  "Bigoesic",
+                      "generic_name":  "Bio",
+                      "generic_names":  [
+                                            "Bio",
+                                            "Gesi"
+                                        ],
+                      "dosage_form":  "Tablet",
+                      "strength":  "250mg",
+                      "category":  "Antibiotic",
+                      "classification":  "Branded",
+                      "product_type":  "Medicine",
+                      "cost_price":  8,
+                      "wholesaler_price":  10,
+                      "reseller_price":  11,
+                      "selling_price":  14,
+                      "quantity_in_stock":  197,
+                      "expiry_date":  "2026-05-28T00:00:00.000Z",
+                      "reorder_level":  20,
+                      "requires_prescription":  false,
+                      "supplier_id":  1,
+                      "is_active":  true,
+                      "created_at":  "2026-05-22T16:06:59.776Z",
+                      "updated_at":  "2026-05-22T16:11:04.516Z",
+                      "supplier":  {
+                                       "supplier_name":  "Rakishi"
+                                   },
+                      "batches":  [
+
+                                  ]
+                  },
+                  {
+                      "id":  3,
+                      "medicine_name":  "Symdex",
+                      "generic_name":  "sym",
+                      "generic_names":  [
+                                            "sym",
+                                            "dex"
+                                        ],
+                      "dosage_form":  "Tablet",
+                      "strength":  "10mg",
+                      "category":  "Antibiotic",
+                      "classification":  "Branded",
+                      "product_type":  "Medicine",
+                      "cost_price":  5,
+                      "wholesaler_price":  8,
+                      "reseller_price":  9,
+                      "selling_price":  11,
+                      "quantity_in_stock":  350,
+                      "expiry_date":  "2026-07-20T00:00:00.000Z",
+                      "reorder_level":  50,
+                      "requires_prescription":  false,
+                      "supplier_id":  2,
+                      "is_active":  true,
+                      "created_at":  "2026-05-22T16:07:43.887Z",
+                      "updated_at":  "2026-05-22T16:07:43.887Z",
+                      "supplier":  {
+                                       "supplier_name":  "JuliaMendoza"
+                                   },
+                      "batches":  [
+
+                                  ]
+                  },
+                  {
+                      "id":  6,
+                      "medicine_name":  "Utot",
+                      "generic_name":  "uts",
+                      "generic_names":  [
+                                            "uts"
+                                        ],
+                      "dosage_form":  "Spray",
+                      "strength":  "60mL",
+                      "category":  "Antibiotic",
+                      "classification":  "Branded",
+                      "product_type":  "Medicine",
+                      "cost_price":  25,
+                      "wholesaler_price":  27,
+                      "reseller_price":  28,
+                      "selling_price":  35,
+                      "quantity_in_stock":  333,
+                      "expiry_date":  "2026-06-19T00:00:00.000Z",
+                      "reorder_level":  33,
+                      "requires_prescription":  false,
+                      "supplier_id":  3,
+                      "is_active":  true,
+                      "created_at":  "2026-05-22T16:45:05.164Z",
+                      "updated_at":  "2026-05-22T16:45:05.164Z",
+                      "supplier":  {
+                                       "supplier_name":  "Utowts"
+                                   },
+                      "batches":  [
+
+                                  ]
+                  },
+                  {
+                      "id":  5,
+                      "medicine_name":  "dolfenal",
+                      "generic_name":  "dolfy",
+                      "generic_names":  [
+                                            "dolfy"
+                                        ],
+                      "dosage_form":  "Syrup",
+                      "strength":  "60mL",
+                      "category":  "Pain Reliever",
+                      "classification":  "Generic",
+                      "product_type":  "Medicine",
+                      "cost_price":  50,
+                      "wholesaler_price":  55,
+                      "reseller_price":  57,
+                      "selling_price":  65,
+                      "quantity_in_stock":  200,
+                      "expiry_date":  "2026-06-23T00:00:00.000Z",
+                      "reorder_level":  10,
+                      "requires_prescription":  false,
+                      "supplier_id":  3,
+                      "is_active":  true,
+                      "created_at":  "2026-05-22T16:43:57.566Z",
+                      "updated_at":  "2026-05-22T16:43:57.566Z",
+                      "supplier":  {
+                                       "supplier_name":  "Utowts"
+                                   },
+                      "batches":  [
+
+                                  ]
+                  },
+                  {
+                      "id":  4,
+                      "medicine_name":  "secret",
+                      "generic_name":  "sec",
+                      "generic_names":  [
+                                            "sec"
+                                        ],
+                      "dosage_form":  "Syrup",
+                      "strength":  "30mL",
+                      "category":  "Pain Reliever",
+                      "classification":  "Branded",
+                      "product_type":  "Medicine",
+                      "cost_price":  4,
+                      "wholesaler_price":  6,
+                      "reseller_price":  7,
+                      "selling_price":  9,
+                      "quantity_in_stock":  1110,
+                      "expiry_date":  "2026-05-25T00:00:00.000Z",
+                      "reorder_level":  11,
+                      "requires_prescription":  false,
+                      "supplier_id":  2,
+                      "is_active":  true,
+                      "created_at":  "2026-05-22T16:10:29.235Z",
+                      "updated_at":  "2026-05-22T16:11:04.510Z",
+                      "supplier":  {
+                                       "supplier_name":  "JuliaMendoza"
+                                   },
+                      "batches":  [
+
+                                  ]
+                  }
+              ],
+    "Count":  6
+}

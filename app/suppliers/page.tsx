@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { getStoredUser } from '@/lib/session'
 import BatchEditModal from '@/app/components/BatchEditModal'
+import { getPriceByMode, usePriceMode } from '@/lib/pricing'
 import ConfirmModal from '@/app/components/ConfirmModal'
 
 type SupplierMedicine = {
@@ -15,6 +16,8 @@ type SupplierMedicine = {
   category: string
   classification: string
   cost_price: number
+  wholesaler_price?: number | null
+  reseller_price?: number | null
   selling_price: number
   quantity_in_stock: number
   expiry_date: string
@@ -29,6 +32,8 @@ type SupplierBatch = {
   batch_number: string
   expiry_date: string
   cost_price: number
+  wholesaler_price?: number | null
+  reseller_price?: number | null
   selling_price: number
   quantity_received: number
   quantity_remaining: number
@@ -109,6 +114,7 @@ export default function SuppliersPage() {
 
     void loadSuppliers(true)
   }, [loadSuppliers, router])
+  const [priceMode] = usePriceMode()
 
   const filteredSuppliers = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -304,7 +310,7 @@ export default function SuppliersPage() {
                         </div>
 
                         <div className="hidden overflow-x-auto rounded-lg border border-slate-200 md:block">
-                          <table className="w-full min-w-[720px] text-left text-sm">
+                          <table className="w-full min-w-[980px] text-left text-sm">
                             <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                               <tr>
                                 <th className="px-3 py-2">Product</th>
@@ -312,6 +318,7 @@ export default function SuppliersPage() {
                                 <th className="px-3 py-2">Batches</th>
                                 <th className="px-3 py-2">Received</th>
                                 <th className="px-3 py-2">Remaining</th>
+                                <th className="px-3 py-2">Prices</th>
                                 <th className="px-3 py-2">Nearest expiry</th>
                               </tr>
                             </thead>
@@ -323,6 +330,13 @@ export default function SuppliersPage() {
                                   <td className="px-3 py-2 text-slate-700">{medicine.batch_count ?? 0}</td>
                                   <td className="px-3 py-2 text-slate-700">{medicine.total_quantity_received ?? 0}</td>
                                   <td className="px-3 py-2 text-slate-700">{medicine.total_quantity_remaining ?? 0}</td>
+                                  <td className="px-3 py-2 text-slate-700">
+                                    <div className="flex items-center gap-3 text-xs">
+                                      <span className="whitespace-nowrap">SRP: <strong className="text-slate-900">{formatCurrency(medicine.selling_price)}</strong></span>
+                                      <span className="whitespace-nowrap">Reseller: <strong className="text-slate-900">{formatCurrency(medicine.reseller_price ?? medicine.selling_price)}</strong></span>
+                                      <span className="whitespace-nowrap">Wholesaler: <strong className="text-slate-900">{formatCurrency(medicine.wholesaler_price ?? medicine.selling_price)}</strong></span>
+                                    </div>
+                                  </td>
                                   <td className="px-3 py-2 text-slate-600">
                                     {medicine.nearest_expiry_date ? formatDate(medicine.nearest_expiry_date) : 'N/A'}
                                   </td>
@@ -359,6 +373,12 @@ export default function SuppliersPage() {
                               </span>
                               <span className="rounded-full bg-emerald-100 px-2 py-1 text-emerald-700">
                                 Sell/pc: {formatCurrency(batch.selling_price)}
+                              </span>
+                              <span className="rounded-full bg-blue-50 px-2 py-1 text-blue-700">
+                                Reseller/pc: {formatCurrency(batch.reseller_price ?? batch.selling_price)}
+                              </span>
+                              <span className="rounded-full bg-indigo-50 px-2 py-1 text-indigo-700">
+                                Wholesaler/pc: {formatCurrency(batch.wholesaler_price ?? batch.selling_price)}
                               </span>
                               <span className="rounded-full bg-blue-100 px-2 py-1 text-blue-700">
                                 {batch.medicine.product_type}

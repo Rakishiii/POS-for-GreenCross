@@ -7,6 +7,11 @@ export const metadata: Metadata = {
   title: 'Pharmacy POS System',
   description: 'Complete pharmacy point of sale system',
   manifest: '/manifest.webmanifest',
+  icons: {
+    icon: '/icons/greencross_logo-removebg-preview.png',
+    apple: '/icons/greencross_logo-removebg-preview.png',
+    shortcut: '/icons/greencross_logo-removebg-preview.png',
+  },
 }
 
 export const viewport: Viewport = {

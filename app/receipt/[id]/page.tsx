@@ -3,6 +3,23 @@ import { notFound } from 'next/navigation'
 import { prisma } from '@/lib/prisma'
 import PrintButton from './PrintButton'
 
+type SaleItemWithMedicine = {
+  id: number
+  quantity: number
+  stock_quantity: number
+  price: number
+  batch_id: number | null
+  medicine: {
+    medicine_name: string
+    strength: string | null
+  }
+}
+
+type ItemPromoSummary = {
+  label: string
+  extraUnits: number
+}
+
 async function getSale(id: number) {
   const sale = await prisma.sale.findUnique({
     where: { id },
@@ -23,10 +40,60 @@ async function getSale(id: number) {
   return sale
 }
 
+async function getItemPromoSummary(item: SaleItemWithMedicine): Promise<ItemPromoSummary | null> {
+  const extraUnits = Math.max(item.stock_quantity - item.quantity, 0)
+  if (extraUnits <= 0) {
+    return null
+  }
+
+  if (!item.batch_id) {
+    return {
+      label: `Promo: +${extraUnits} unit${extraUnits === 1 ? '' : 's'}`,
+      extraUnits,
+    }
+  }
+
+  const batch = await prisma.batch.findUnique({
+    where: { id: item.batch_id },
+    include: {
+      promotions: {
+        include: {
+          promotion: true,
+        },
+      },
+    },
+  })
+
+  const activePromotion = batch?.promotions.find((target) => target.promotion?.active)
+    ?.promotion
+
+  if (activePromotion?.type === 'bogo') {
+    const rule = activePromotion.rule ? JSON.parse(activePromotion.rule) : null
+    const buyQuantity = Number(rule?.buyQuantity || 1)
+    const getQuantity = Number(rule?.getQuantity || 1)
+    const promoCode = buyQuantity === 1 && getQuantity === 1 ? 'B1T1' : `BOGO ${buyQuantity}+${getQuantity}`
+
+    return {
+      label: `Promo: ${promoCode} (+${extraUnits} unit${extraUnits === 1 ? '' : 's'})`,
+      extraUnits,
+    }
+  }
+
+  return {
+    label: `Promo: +${extraUnits} unit${extraUnits === 1 ? '' : 's'}`,
+    extraUnits,
+  }
+}
+
 export default async function ReceiptPage({ params }: { params: { id: string } }) {
   const sale = await getSale(parseInt(params.id))
   const formatCurrency = (value: number) =>
     new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(value)
+
+  const promoSummaries = await Promise.all(
+    sale.items.map(async (item) => [item.id, await getItemPromoSummary(item as SaleItemWithMedicine)] as const)
+  )
+  const promoSummaryMap = new Map(promoSummaries)
 
   return (
     <div>
@@ -79,6 +146,11 @@ export default async function ReceiptPage({ params }: { params: { id: string } }
                     <td className="py-1">
                       <div className="max-w-[140px] truncate font-semibold">{item.medicine.medicine_name}</div>
                       <div className="text-slate-600">{item.medicine.strength}</div>
+                      {promoSummaryMap.get(item.id) && (
+                        <div className="mt-0.5 text-[10px] text-emerald-700">
+                          {promoSummaryMap.get(item.id)?.label}
+                        </div>
+                      )}
                     </td>
                     <td className="whitespace-nowrap py-1 text-right">
                       <div>

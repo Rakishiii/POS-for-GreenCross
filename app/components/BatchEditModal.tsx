@@ -20,6 +20,8 @@ export default function BatchEditModal({
   const [batchNumber, setBatchNumber] = useState('')
   const [costPrice, setCostPrice] = useState('')
   const [sellingPrice, setSellingPrice] = useState('')
+  const [resellerPrice, setResellerPrice] = useState('')
+  const [wholesalerPrice, setWholesalerPrice] = useState('')
   const [expiryDate, setExpiryDate] = useState('')
   const [notes, setNotes] = useState('')
   const [saving, setSaving] = useState(false)
@@ -33,6 +35,8 @@ export default function BatchEditModal({
     setBatchNumber(String(batch.batch_number ?? ''))
     setCostPrice(String(batch.cost_price ?? ''))
     setSellingPrice(String(batch.selling_price ?? ''))
+    setResellerPrice(String(batch.reseller_price ?? ''))
+    setWholesalerPrice(String(batch.wholesaler_price ?? ''))
     setNotes(batch.notes ?? '')
     setExpiryDate(batch.expiry_date ? new Date(batch.expiry_date).toISOString().slice(0, 10) : '')
     setConfirmingDelete(false)
@@ -59,6 +63,16 @@ export default function BatchEditModal({
       return
     }
 
+    if (resellerPrice !== '' && Number.isNaN(Number(resellerPrice))) {
+      setError('Reseller price must be a valid number.')
+      return
+    }
+
+    if (wholesalerPrice !== '' && Number.isNaN(Number(wholesalerPrice))) {
+      setError('Wholesaler price must be a valid number.')
+      return
+    }
+
     setSaving(true)
     try {
       const res = await fetch(`/api/batches/${batch.id}`, {
@@ -68,6 +82,8 @@ export default function BatchEditModal({
           batch_number: batchNumber.trim(),
           cost_price: Number(costPrice),
           selling_price: Number(sellingPrice),
+          reseller_price: resellerPrice === '' ? undefined : Number(resellerPrice),
+          wholesaler_price: wholesalerPrice === '' ? undefined : Number(wholesalerPrice),
           expiry_date: expiryDate,
           notes: notes.trim() || null,
         }),
@@ -184,6 +200,30 @@ export default function BatchEditModal({
               min="0"
               value={sellingPrice}
               onChange={(e) => setSellingPrice(e.target.value)}
+              className="input-field mt-1"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-semibold text-slate-900">Reseller Price (per pc)</label>
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              value={resellerPrice}
+              onChange={(e) => setResellerPrice(e.target.value)}
+              className="input-field mt-1"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-semibold text-slate-900">Wholesaler Price (per pc)</label>
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              value={wholesalerPrice}
+              onChange={(e) => setWholesalerPrice(e.target.value)}
               className="input-field mt-1"
             />
           </div>

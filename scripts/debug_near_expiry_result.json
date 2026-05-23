@@ -1,0 +1,18 @@
+[
+  {
+    "id": 1,
+    "batch_number": "11111111",
+    "expiry_date": "2026-05-30T00:00:00.000Z",
+    "is_active": true,
+    "quantity_received": 1000,
+    "quantity_remaining": 1000,
+    "medicine": {
+      "id": 1,
+      "medicine_name": "Amoxicillin"
+    },
+    "supplier": {
+      "id": 1,
+      "supplier_name": "Rakishi"
+    }
+  }
+]

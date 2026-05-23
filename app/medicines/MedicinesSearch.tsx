@@ -1,6 +1,7 @@
 'use client'
 
 import { Fragment, useMemo, useState } from 'react'
+import { getPriceByMode, usePriceMode } from '@/lib/pricing'
 import Link from 'next/link'
 import DeleteButton from './DeleteButton'
 
@@ -108,6 +109,8 @@ export default function MedicinesSearch({
 
   const formatCurrency = (value: number) =>
     new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(value)
+
+  const [priceMode] = usePriceMode()
 
   const formatDate = (value?: string | Date | null) => {
     if (!value) return 'N/A'
@@ -320,7 +323,7 @@ export default function MedicinesSearch({
                         <td className="px-3 py-2 text-sm text-slate-600">{medicine.dosage_form}</td>
                         <td className="px-3 py-2 text-sm text-slate-600">{medicine.strength}</td>
                         <td className="px-3 py-2 text-sm font-semibold text-emerald-700">
-                          {formatCurrency(medicine.selling_price)}
+                          {formatCurrency(getPriceByMode(medicine as any, priceMode))}
                         </td>
                         <td className="px-3 py-2">
                           <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">
@@ -394,7 +397,7 @@ export default function MedicinesSearch({
                                           <td className="px-2 py-2 font-semibold text-slate-900">{batch.quantity_remaining}</td>
                                           <td className="px-2 py-2 text-slate-600">{batch.quantity_received}</td>
                                           <td className="px-2 py-2 text-slate-600">{formatCurrency(batch.cost_price)}</td>
-                                          <td className="px-2 py-2 font-semibold text-emerald-700">{formatCurrency(batch.selling_price)}</td>
+                                          <td className="px-2 py-2 font-semibold text-emerald-700">{formatCurrency(getPriceByMode(batch as any, priceMode))}</td>
                                         </tr>
                                       ))}
                                     </tbody>
@@ -475,7 +478,7 @@ export default function MedicinesSearch({
                     </div>
                     <div className="rounded bg-slate-50 p-2">
                       <p className="text-slate-600">Price</p>
-                      <p className="font-semibold text-emerald-700">{formatCurrency(medicine.selling_price)}</p>
+                      <p className="font-semibold text-emerald-700">{formatCurrency(getPriceByMode(medicine as any, priceMode))}</p>
                     </div>
                     <div className="rounded bg-slate-50 p-2">
                       <p className="text-slate-600">Stock</p>

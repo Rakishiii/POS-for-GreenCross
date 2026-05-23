@@ -48,12 +48,14 @@ export default function AuditLogPage() {
     try {
       const response = await fetch(`/api/audit-logs/${id}`, { method: 'DELETE' })
       if (response.ok) {
-        setLogs(logs.filter((log) => log.id !== id))
+        await fetchLogs()
       } else {
-        alert('Failed to delete log')
+        const data = await response.json().catch(() => ({}))
+        alert(data.error || 'Failed to delete log')
       }
     } catch (error) {
       console.error('Error deleting log:', error)
+      alert('Failed to delete log')
     }
   }
 
@@ -67,12 +69,14 @@ export default function AuditLogPage() {
     try {
       const response = await fetch('/api/audit-logs', { method: 'DELETE' })
       if (response.ok) {
-        setLogs([])
+        await fetchLogs()
       } else {
-        alert('Failed to clear logs')
+        const data = await response.json().catch(() => ({}))
+        alert(data.error || 'Failed to clear logs')
       }
     } catch (error) {
       console.error('Error clearing logs:', error)
+      alert('Failed to clear logs')
     }
   }
 

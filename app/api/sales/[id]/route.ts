@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/prisma'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuditActorLabel } from '@/lib/audit'
+import { parsePromotionRule } from '@/lib/promotions'
 
 type BatchStockRecord = {
   id: number
@@ -14,6 +15,21 @@ async function getActiveBatchesForMedicine(tx: any, medicineId: number) {
       medicine_id: medicineId,
       is_active: true,
       quantity_remaining: { gt: 0 },
+    },
+    orderBy: [{ expiry_date: 'asc' }, { id: 'asc' }],
+    select: {
+      id: true,
+      quantity_remaining: true,
+      quantity_received: true,
+    },
+  }) as Promise<BatchStockRecord[]>
+}
+
+async function getActiveBatchesForRestore(tx: any, medicineId: number) {
+  return tx.batch.findMany({
+    where: {
+      medicine_id: medicineId,
+      is_active: true,
     },
     orderBy: [{ expiry_date: 'asc' }, { id: 'asc' }],
     select: {
@@ -39,12 +55,15 @@ async function consumeBatchStock(tx: any, medicineId: number, quantity: number) 
       firstBatchId = batch.id
     }
 
+    // Decrement remaining quantity and archive batch if it reaches zero
+    const newRemaining = batch.quantity_remaining - take
     await tx.batch.update({
       where: { id: batch.id },
       data: {
         quantity_remaining: {
           decrement: take,
         },
+        ...(newRemaining === 0 ? { is_active: false } : {}),
       },
     })
 
@@ -59,7 +78,7 @@ async function consumeBatchStock(tx: any, medicineId: number, quantity: number) 
 }
 
 async function restoreBatchStock(tx: any, medicineId: number, quantity: number) {
-  const batches = await getActiveBatchesForMedicine(tx, medicineId)
+  const batches = await getActiveBatchesForRestore(tx, medicineId)
   let remaining = quantity
 
   for (const batch of batches) {
@@ -83,8 +102,54 @@ async function restoreBatchStock(tx: any, medicineId: number, quantity: number) 
   }
 
   if (remaining > 0) {
+    return false
+  }
+
+  return true
+}
+
+async function restoreMedicineOnlyStock(tx: any, medicineId: number, quantity: number) {
+  await tx.medicine.update({
+    where: { id: medicineId },
+    data: {
+      quantity_in_stock: {
+        increment: quantity,
+      },
+    },
+  })
+}
+
+async function restoreBatchStockById(tx: any, batchId: number, quantity: number) {
+  const batch = await tx.batch.findFirst({
+    where: {
+      id: batchId,
+    },
+    select: {
+      id: true,
+      quantity_remaining: true,
+      quantity_received: true,
+    },
+  }) as BatchStockRecord | null
+
+  if (!batch) {
+    throw new Error('Batch not found for stock restoration')
+  }
+
+  const availableSpace = batch.quantity_received - batch.quantity_remaining
+  if (availableSpace < quantity) {
     throw new Error('Unable to restore batch stock')
   }
+
+  await tx.batch.update({
+    where: { id: batch.id },
+    data: {
+      quantity_remaining: {
+        increment: quantity,
+      },
+      // Reactivate archived batch if we're restoring stock into it
+      is_active: true,
+    },
+  })
 }
 
 function parseSaleId(rawId: string) {
@@ -124,16 +189,27 @@ export async function DELETE(
 
     await prisma.$transaction(async (tx) => {
       for (const item of sale.items) {
-        await restoreBatchStock(tx, item.medicine_id, item.quantity)
+        const stockQty = (item as any).stock_quantity ?? item.quantity
 
-        await tx.medicine.update({
-          where: { id: item.medicine_id },
-          data: {
-            quantity_in_stock: {
-              increment: item.quantity,
+        if (item.batch_id) {
+          await restoreBatchStockById(tx, item.batch_id, stockQty)
+        } else {
+          const restored = await restoreBatchStock(tx, item.medicine_id, stockQty)
+          if (!restored) {
+            await restoreMedicineOnlyStock(tx, item.medicine_id, stockQty)
+          }
+        }
+
+        if (item.batch_id) {
+          await tx.medicine.update({
+            where: { id: item.medicine_id },
+            data: {
+              quantity_in_stock: {
+                increment: stockQty,
+              },
             },
-          },
-        })
+          })
+        }
       }
 
       // SaleItem rows are removed automatically via onDelete: Cascade.
@@ -219,57 +295,86 @@ export async function PUT(
         const newQuantity = normalizedQuantities.get(item.id) ?? oldQuantity
         const quantityDiff = newQuantity - oldQuantity
 
-        if (quantityDiff > 0) {
+        // Determine old and new physical stock quantities
+        const oldStockQty = (item as any).stock_quantity ?? item.quantity
+        let newStockQty = newQuantity
+
+        if (item.batch_id) {
+          const target = await tx.promotionTarget.findFirst({
+            where: { batch_id: item.batch_id },
+            include: { promotion: true },
+          })
+
+          if (target?.promotion) {
+            const rule = parsePromotionRule(target.promotion.rule)
+            const buyQ = Number(rule.buyQuantity || 1)
+            const getQ = Number(rule.getQuantity || 0)
+            const perBundle = buyQ + getQ
+            newStockQty = newQuantity * perBundle
+          } else {
+            newStockQty = newQuantity
+          }
+        } else {
+          newStockQty = newQuantity
+        }
+
+        const stockDiff = newStockQty - oldStockQty
+
+        if (stockDiff > 0) {
           const currentMedicine = await tx.medicine.findUnique({
             where: { id: item.medicine_id },
-            include: {
-              batches: {
-                where: { is_active: true },
-                select: { quantity_remaining: true },
-              },
+            select: {
+              id: true,
+              medicine_name: true,
+              quantity_in_stock: true,
             },
           })
 
-          if (!currentMedicine || currentMedicine.quantity_in_stock < quantityDiff) {
+          const activeBatches = await getActiveBatchesForMedicine(tx, item.medicine_id)
+
+          if (!currentMedicine || currentMedicine.quantity_in_stock < stockDiff) {
             throw new Error(`Insufficient stock for ${item.medicine.medicine_name}`)
           }
 
-          const availableBatchStock = currentMedicine.batches.reduce(
+          const availableBatchStock = activeBatches.reduce(
             (sum, batch) => sum + batch.quantity_remaining,
             0
           )
 
-          if (availableBatchStock < quantityDiff) {
+          if (availableBatchStock > 0 && availableBatchStock < stockDiff) {
             throw new Error(`Insufficient batch stock for ${item.medicine.medicine_name}`)
           }
 
-          await consumeBatchStock(tx, item.medicine_id, quantityDiff)
+          if (activeBatches.length > 0) {
+            await consumeBatchStock(tx, item.medicine_id, stockDiff)
+          }
 
           await tx.medicine.update({
             where: { id: item.medicine_id },
             data: {
               quantity_in_stock: {
-                decrement: quantityDiff,
+                decrement: stockDiff,
               },
             },
           })
-        } else if (quantityDiff < 0) {
-          await restoreBatchStock(tx, item.medicine_id, Math.abs(quantityDiff))
+        } else if (stockDiff < 0) {
+          await restoreBatchStock(tx, item.medicine_id, Math.abs(stockDiff))
 
           await tx.medicine.update({
             where: { id: item.medicine_id },
             data: {
               quantity_in_stock: {
-                increment: Math.abs(quantityDiff),
+                increment: Math.abs(stockDiff),
               },
             },
           })
         }
 
-        if (quantityDiff !== 0) {
+        if (quantityDiff !== 0 || newStockQty !== oldStockQty) {
           await tx.saleItem.update({
             where: { id: item.id },
-            data: { quantity: newQuantity },
+            // cast to any because Prisma client types need to be regenerated after schema changes
+            data: ({ quantity: newQuantity, stock_quantity: newStockQty } as any),
           })
 
           changes[`${item.medicine.medicine_name} quantity`] = {
@@ -328,7 +433,7 @@ export async function PUT(
   } catch (error) {
     console.error('Error updating sale:', error)
     const message = error instanceof Error ? error.message : 'Failed to update sale'
-    const status = message.includes('Insufficient stock') ? 400 : 500
+    const status = message.includes('Insufficient stock') || message.includes('Unable to restore') ? 400 : 500
     return NextResponse.json({ error: message }, { status })
   }
 }

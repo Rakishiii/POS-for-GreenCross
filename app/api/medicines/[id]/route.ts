@@ -80,6 +80,8 @@ export async function PUT(
         classification: data.classification || 'N/A',
         product_type: data.product_type || 'Medicine',
         cost_price: data.cost_price || 0,
+        wholesaler_price: data.wholesaler_price || 0,
+        reseller_price: data.reseller_price || 0,
         selling_price: data.selling_price,
         quantity_in_stock: stockQuantity.value,
         expiry_date: new Date(data.expiry_date),
@@ -89,6 +91,29 @@ export async function PUT(
       },
     })
 
+
+    const activeBatches = await prisma.batch.findMany({
+      where: {
+        medicine_id: id,
+        is_active: true,
+      },
+      select: { id: true },
+      orderBy: { id: 'asc' },
+    })
+
+    if (activeBatches.length === 1) {
+      await prisma.batch.update({
+        where: { id: activeBatches[0].id },
+        data: {
+          expiry_date: data.expiry_date ? new Date(data.expiry_date) : medicine.expiry_date,
+          cost_price: data.cost_price ?? medicine.cost_price,
+          wholesaler_price: data.wholesaler_price ?? medicine.wholesaler_price,
+          reseller_price: data.reseller_price ?? medicine.reseller_price,
+          selling_price: data.selling_price ?? medicine.selling_price,
+          supplier_id: medicine.supplier_id,
+        },
+      })
+    }
     if (oldMedicine.supplier_id !== supplierId) {
       await prisma.batch.updateMany({
         where: {
@@ -118,6 +143,8 @@ export async function PUT(
     if (oldMedicine.classification !== data.classification) changes.classification = { old: oldMedicine.classification, new: data.classification }
     if (oldMedicine.product_type !== data.product_type) changes.product_type = { old: oldMedicine.product_type, new: data.product_type }
     if (oldMedicine.cost_price !== data.cost_price) changes.cost_price = { old: oldMedicine.cost_price, new: data.cost_price }
+    if (oldMedicine.wholesaler_price !== data.wholesaler_price) changes.wholesaler_price = { old: oldMedicine.wholesaler_price, new: data.wholesaler_price }
+    if (oldMedicine.reseller_price !== data.reseller_price) changes.reseller_price = { old: oldMedicine.reseller_price, new: data.reseller_price }
     if (oldMedicine.selling_price !== data.selling_price) changes.selling_price = { old: oldMedicine.selling_price, new: data.selling_price }
     if (oldMedicine.quantity_in_stock !== stockQuantity.value) changes.quantity_in_stock = { old: oldMedicine.quantity_in_stock, new: stockQuantity.value }
     if (oldMedicine.reorder_level !== reorderLevel.value) changes.reorder_level = { old: oldMedicine.reorder_level, new: reorderLevel.value }
@@ -176,6 +203,8 @@ export async function DELETE(
             classification: medicine.classification,
             product_type: medicine.product_type,
             cost_price: medicine.cost_price,
+            wholesaler_price: medicine.wholesaler_price,
+            reseller_price: medicine.reseller_price,
             selling_price: medicine.selling_price,
             quantity_in_stock: medicine.quantity_in_stock,
             expiry_date: medicine.expiry_date,

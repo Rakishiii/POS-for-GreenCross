@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { getStoredUser, type SessionUser } from '@/lib/session'
+import ConfirmModal from '@/app/components/ConfirmModal'
 
 interface SaleItem {
   id: string | number
@@ -27,6 +28,8 @@ export default function SalesPage() {
   const [currentUser, setCurrentUser] = useState<SessionUser | null>(null)
   const [editingId, setEditingId] = useState<string | number | null>(null)
   const [editedQuantities, setEditedQuantities] = useState<Record<string, number>>({})
+  const [deletingSale, setDeletingSale] = useState<Sale | null>(null)
+  const [deleteLoading, setDeleteLoading] = useState(false)
 
   useEffect(() => {
     setCurrentUser(getStoredUser())
@@ -49,7 +52,7 @@ export default function SalesPage() {
 
   const canManage = ['Manager', 'Admin'].includes(currentUser?.role || '')
 
-  const buildAuditHeaders = () => {
+  const buildAuditHeaders = (): Record<string, string> => {
     if (!currentUser) return {}
 
     return {
@@ -63,20 +66,36 @@ export default function SalesPage() {
       alert('Manager or Admin access required')
       return
     }
-    if (!confirm('Delete this sale permanently? This cannot be undone.')) return
 
+    const sale = sales.find((entry) => entry.id === id)
+    if (!sale) {
+      alert('Sale not found')
+      return
+    }
+
+    setDeletingSale(sale)
+  }
+
+  async function confirmDeleteSale() {
+    if (!deletingSale) return
+
+    setDeleteLoading(true)
     try {
-      const response = await fetch(`/api/sales/${id}`, {
+      const response = await fetch(`/api/sales/${deletingSale.id}`, {
         method: 'DELETE',
         headers: buildAuditHeaders(),
       })
       if (response.ok) {
-        setSales(sales.filter((sale) => sale.id !== id))
+        setSales(sales.filter((sale) => sale.id !== deletingSale.id))
+        setDeletingSale(null)
       } else {
-        alert('Failed to delete sale')
+        const errorData = await response.json().catch(() => ({}))
+        alert(errorData.error || 'Failed to delete sale')
       }
     } catch (error) {
       console.error('Error deleting sale:', error)
+    } finally {
+      setDeleteLoading(false)
     }
   }
 
@@ -246,6 +265,22 @@ export default function SalesPage() {
           ))}
         </div>
       )}
+
+      <ConfirmModal
+        open={!!deletingSale}
+        title="Delete Sale"
+        message={
+          deletingSale
+            ? `Delete sale ${formatCurrency(deletingSale.finalAmount)}? This will restore the sold quantities back into inventory.`
+            : ''
+        }
+        confirmLabel="Delete sale"
+        cancelLabel="Keep sale"
+        tone="danger"
+        loading={deleteLoading}
+        onConfirm={confirmDeleteSale}
+        onClose={() => setDeletingSale(null)}
+      />
     </div>
   )
 }
