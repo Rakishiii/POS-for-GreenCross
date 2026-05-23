@@ -6,7 +6,7 @@ import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
 const BACKUP_DIR = process.env.BACKUP_DIR ? path.resolve(process.env.BACKUP_DIR) : path.join(process.cwd(), 'backups');
-const RETENTION_DAYS = Number(process.env.BACKUP_RETENTION_DAYS || 14);
+const RETENTION_DAYS = Number(process.env.BACKUP_RETENTION_DAYS || 21);
 
 function isoDate(d) { return d.toISOString().slice(0,10); }
 

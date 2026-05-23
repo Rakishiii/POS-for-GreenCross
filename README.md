@@ -296,6 +296,22 @@ npx prisma generate
 
 If Prisma types or migrations change, restart the dev server after regenerating the client.
 
+### Automatic Backups
+
+Use the manual backup command any time:
+
+```bash
+npm run backup:today
+```
+
+For automatic daily backups on Windows at 7:30 PM, run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\install-daily-backup-task.ps1
+```
+
+That scheduled backup keeps files for 21 days by default. If you stop the app with `stop-pharmacy.bat`, it also runs a backup first. A sudden power loss or crash cannot trigger a backup reliably, so the scheduled task is still the important safety net.
+
 ### Type Errors
 
 Ensure TypeScript is properly configured:
