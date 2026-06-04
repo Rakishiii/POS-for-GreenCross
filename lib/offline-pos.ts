@@ -26,6 +26,8 @@ export type SalePayload = {
     batch_id?: number | null
     quantity: number
     stock_quantity?: number
+    original_price?: number
+    discount_percent?: number
     price: number
   }>
 }
@@ -163,7 +165,9 @@ export async function getFailedSales() {
 
 export async function removeFailedSale(id: string) {
   if (!isBrowser()) return
-  await withStore<void>(FAILED_SALES_STORE, 'readwrite', async (store) => store.delete(id))
+  await withStore<void>(FAILED_SALES_STORE, 'readwrite', async (store) => {
+    store.delete(id)
+  })
 }
 
 export async function cacheMedicines(medicines: OfflineMedicine[]) {

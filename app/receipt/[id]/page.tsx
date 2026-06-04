@@ -7,6 +7,8 @@ type SaleItemWithMedicine = {
   id: number
   quantity: number
   stock_quantity: number
+  original_price: number
+  discount_percent: number
   price: number
   batch_id: number | null
   medicine: {
@@ -146,6 +148,11 @@ export default async function ReceiptPage({ params }: { params: { id: string } }
                     <td className="py-1">
                       <div className="max-w-[140px] truncate font-semibold">{item.medicine.medicine_name}</div>
                       <div className="text-slate-600">{item.medicine.strength}</div>
+                      {item.discount_percent > 0 && (
+                        <div className="mt-0.5 text-[10px] text-blue-700">
+                          Line discount: {item.discount_percent}% off from {formatCurrency(item.original_price)}
+                        </div>
+                      )}
                       {promoSummaryMap.get(item.id) && (
                         <div className="mt-0.5 text-[10px] text-emerald-700">
                           {promoSummaryMap.get(item.id)?.label}

@@ -19,10 +19,10 @@ taskkill /F /IM node.exe >nul 2>&1
 REM Wait a moment for cleanup
 timeout /t 2 /nobreak >nul
 
-REM Start the development server
-echo Starting server... Please wait.
+REM Build the app and start the production server
+echo Building app and starting production server... Please wait.
 echo.
-npm run dev
+npm run start
 
-REM If npm run dev closes, keep window open so user sees any errors
+REM If npm run start closes, keep window open so user sees any errors
 pause

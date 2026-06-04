@@ -53,9 +53,7 @@ export async function POST(request: NextRequest) {
     if (data.reorder_level === undefined || data.reorder_level === null) {
       return NextResponse.json({ error: 'Reorder level is required' }, { status: 400 })
     }
-    if (!data.expiry_date) {
-      return NextResponse.json({ error: 'Expiry date is required' }, { status: 400 })
-    }
+    // expiry_date may be null for "no expiry" items
 
     const stockQuantity = parseIntegerInRange(data.quantity_in_stock, 'Quantity in stock')
     if ('error' in stockQuantity) {
@@ -104,7 +102,7 @@ export async function POST(request: NextRequest) {
           reseller_price: data.reseller_price || 0,
           selling_price: data.selling_price,
           quantity_in_stock: stockQuantity.value,
-          expiry_date: new Date(data.expiry_date),
+          expiry_date: data.expiry_date ? new Date(data.expiry_date) : new Date('9999-12-31'),
           reorder_level: reorderLevel.value,
           requires_prescription: data.requires_prescription || false,
           supplier_id: supplierId,
@@ -115,7 +113,7 @@ export async function POST(request: NextRequest) {
         data: {
           medicine_id: createdMedicine.id,
           batch_number: `AUTO-${createdMedicine.id}`,
-          expiry_date: new Date(data.expiry_date),
+          expiry_date: data.expiry_date ? new Date(data.expiry_date) : new Date('9999-12-31'),
           supplier_id: supplierId,
           cost_price: data.cost_price || 0,
           wholesaler_price: data.wholesaler_price || 0,

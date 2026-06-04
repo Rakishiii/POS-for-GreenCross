@@ -24,6 +24,8 @@ type Medicine = {
   supplier_id: number | null
 }
 
+const NO_EXPIRY_DATE = '9999-12-31'
+
 type Supplier = {
   id: number
   supplier_name: string
@@ -176,6 +178,15 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
   const [strengthOther, setStrengthOther] = useState(
     medicine && !getStrengthOptions(medicine.dosage_form).includes(medicine.strength) ? medicine.strength : ''
   )
+  const initialExpiryDate = medicine
+    ? new Date(medicine.expiry_date).toISOString().split('T')[0] === NO_EXPIRY_DATE
+      ? ''
+      : new Date(medicine.expiry_date).toISOString().split('T')[0]
+    : ''
+  const [expiryDate, setExpiryDate] = useState(initialExpiryDate)
+  const [noExpiry, setNoExpiry] = useState(
+    Boolean(medicine && new Date(medicine.expiry_date).toISOString().split('T')[0] === NO_EXPIRY_DATE)
+  )
 
   // Derived state
   const isMedicineProduct = productType === 'Medicine'
@@ -253,7 +264,6 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
       const sellingPrice = formData.get('selling_price') as string
       const quantity = formData.get('quantity_in_stock') as string
       const reorderLevel = formData.get('reorder_level') as string
-      const expiryDate = formData.get('expiry_date') as string
 
       if (!productName.trim()) {
         showToast('error', 'Please enter a product name')
@@ -275,7 +285,7 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
         setLoading(false)
         return
       }
-      if (!expiryDate) {
+      if (!noExpiry && !expiryDate) {
         showToast('error', 'Please select an expiry date')
         setLoading(false)
         return
@@ -305,9 +315,12 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
         classification: 'N/A',
         product_type: productType,
         cost_price: parseFloat(formData.get('cost_price') as string) || 0,
+        wholesaler_price: parseFloat(formData.get('wholesaler_price') as string) || 0,
+        reseller_price: parseFloat(formData.get('reseller_price') as string) || 0,
         selling_price: parseFloat(sellingPrice),
         quantity_in_stock: parsedQuantity,
-        expiry_date: expiryDate,
+        expiry_date: noExpiry ? null : expiryDate,
+        no_expiry: noExpiry,
         reorder_level: parsedReorderLevel,
         requires_prescription: false,
         supplier_name: formData.get('supplier_name') as string,
@@ -382,6 +395,12 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
       return
     }
 
+    if (!noExpiry && !expiryDate) {
+      showToast('error', 'Please select an expiry date or mark this product as no expiry')
+      setLoading(false)
+      return
+    }
+
     const data = {
       medicine_name: formData.get('medicine_name') as string,
       generic_name: formData.get('generic_name') as string,
@@ -396,7 +415,8 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
       reseller_price: parseFloat(formData.get('reseller_price') as string) || 0,
       selling_price: parseFloat(formData.get('selling_price') as string),
       quantity_in_stock: parsedQuantity,
-      expiry_date: formData.get('expiry_date') as string,
+      expiry_date: noExpiry ? null : expiryDate,
+      no_expiry: noExpiry,
       reorder_level: parsedReorderLevel,
       requires_prescription: formData.get('requires_prescription') === 'yes',
       supplier_name: formData.get('supplier_name') as string,
@@ -432,8 +452,7 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
     }
   }
 
-  const defaultDate = medicine ? new Date(medicine.expiry_date).toISOString().split('T')[0] : ''
-
+  const defaultDate = medicine && !noExpiry ? new Date(medicine.expiry_date).toISOString().split('T')[0] : ''
   return (
     <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
       <section className="rounded-2xl border border-emerald-100 bg-emerald-50/50 p-4 sm:p-5">
@@ -754,14 +773,36 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
           </div>
 
           <div className="md:col-span-2">
-            <label className="mb-1 block text-sm font-medium text-slate-700">Expiry Date *</label>
+            <label className="mb-1 block text-sm font-medium text-slate-700">Expiry Date {noExpiry ? '' : '*'}</label>
             <input
               type="date"
-              name="expiry_date"
-              defaultValue={defaultDate}
-              required
+              value={noExpiry ? '' : expiryDate}
+              onChange={(e) => setExpiryDate(e.target.value)}
+              required={!noExpiry}
+              disabled={noExpiry}
+              autoComplete="off"
               className="input-field"
             />
+            {noExpiry && (
+              <p className="mt-1 text-xs text-slate-500">This will be stored as a no-expiry item.</p>
+            )}
+            <label className="mt-3 flex items-center gap-2 text-sm text-slate-600">
+              <input
+                type="checkbox"
+                checked={noExpiry}
+                onChange={(e) => {
+                  const checked = e.target.checked
+                  setNoExpiry(checked)
+                  if (checked) {
+                    setExpiryDate('')
+                  } else if (!expiryDate && initialExpiryDate) {
+                    setExpiryDate(initialExpiryDate)
+                  }
+                }}
+                className="h-4 w-4"
+              />
+              No expiry
+            </label>
           </div>
         </div>
       </section>

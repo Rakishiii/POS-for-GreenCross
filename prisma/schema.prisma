@@ -128,6 +128,8 @@ model SaleItem {
   batch_id    Int?     // Track which batch was sold
   quantity    Int
   stock_quantity Int   @default(1) // Physical units consumed from inventory
+  original_price Float  @default(0)
+  discount_percent Int @default(0)
   price       Float
   
   sale        Sale     @relation(fields: [sale_id], references: [id], onDelete: Cascade)

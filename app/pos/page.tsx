@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation'
 import { getStoredUser, type SessionUser } from '@/lib/session'
 import ErrorModal from '@/app/components/ErrorModal'
 import FailedQueuedSales from './FailedQueuedSales'
-import { getPriceByMode, usePriceMode } from '@/lib/pricing'
 import {
   OFFLINE_QUEUE_EVENT,
   applySaleToMedicineCache,
@@ -38,6 +37,8 @@ type CartItem = Medicine & {
   cart_key: string
   cart_quantity: number
   unit_price: number
+  original_price: number
+  discount_percent: number
   batch_id?: number | null
   promotion_id?: number | null
   promotion?: AppliedPromotion | null
@@ -82,7 +83,6 @@ export default function POSPage() {
   const [isSyncingQueuedSales, setIsSyncingQueuedSales] = useState(false)
   const [showFailedModal, setShowFailedModal] = useState(false)
   const [currentUser, setCurrentUser] = useState<SessionUser | null>(null)
-  const [priceMode] = usePriceMode()
   const [promotionsMap, setPromotionsMap] = useState<Record<number, AppliedPromotion | null>>({})
 
   const loadPromotions = useCallback(async () => {
@@ -216,7 +216,7 @@ export default function POSPage() {
   }, [])
 
   const getPromotionPricing = useCallback((medicine: Medicine) => {
-    const basePrice = getPriceByMode(medicine as any, priceMode)
+    const basePrice = medicine.selling_price
     const promotion = promotionsMap[medicine.id]
 
     if (!promotion) {
@@ -242,7 +242,7 @@ export default function POSPage() {
       promoPrice: basePrice,
       promotion,
     }
-  }, [priceMode, promotionsMap])
+  }, [promotionsMap])
 
   const getStockBreakdown = useCallback((medicine: Medicine): StockBreakdown => {
     const promotion = promotionsMap[medicine.id]
@@ -290,6 +290,8 @@ export default function POSPage() {
         cart_quantity: 1,
         quantity_in_stock: availableStock,
         unit_price: unitPrice,
+        original_price: unitPrice,
+        discount_percent: 0,
         batch_id: batchId ?? null,
         promotion_id: promotion?.id ?? null,
         promotion: promotion ?? undefined,
@@ -297,6 +299,34 @@ export default function POSPage() {
       }, ...prev]
     })
   }, [getPromotionPricing])
+
+  const applyLineDiscount = useCallback((cartKey: string, discountPercent: number) => {
+    setCart((prev) => prev.map((item) => {
+      if (item.cart_key !== cartKey) return item
+
+      const originalPrice = item.original_price || item.unit_price
+      const discountedPrice = Math.max(0, originalPrice * (1 - discountPercent / 100))
+
+      return {
+        ...item,
+        original_price: originalPrice,
+        unit_price: discountedPrice,
+        discount_percent: discountPercent,
+      }
+    }))
+  }, [])
+
+  const clearLineDiscount = useCallback((cartKey: string) => {
+    setCart((prev) => prev.map((item) => {
+      if (item.cart_key !== cartKey) return item
+
+      return {
+        ...item,
+        unit_price: item.original_price || item.unit_price,
+        discount_percent: 0,
+      }
+    }))
+  }, [])
 
   const updateQuantity = useCallback((cartKey: string, qty: number) => {
     setCart((prev) => prev.map((p) => (p.cart_key === cartKey ? { ...p, cart_quantity: Math.max(1, Math.min(qty, p.quantity_in_stock)) } : p)))
@@ -368,6 +398,8 @@ export default function POSPage() {
         batch_id: item.batch_id ?? null,
         quantity: item.cart_quantity,
         stock_quantity,
+        original_price: item.original_price || item.unit_price,
+        discount_percent: item.discount_percent || 0,
         price: item.unit_price,
       }
     })
@@ -544,11 +576,35 @@ export default function POSPage() {
                       <p className="mt-1 text-xs text-slate-600">
                         {item.sale_label}: {formatCurrency(item.unit_price)} x {item.cart_quantity} = <span className="font-semibold text-emerald-700">{formatCurrency(item.unit_price * item.cart_quantity)}</span>
                       </p>
+                      {item.discount_percent > 0 && (
+                        <p className="mt-1 text-xs text-emerald-700">
+                          Line discount: {item.discount_percent}% off from {formatCurrency(item.original_price)}
+                        </p>
+                      )}
                       {item.promotion && (
                         <p className="mt-1 text-xs text-emerald-700">
                           {item.promotion.name}: {getPromotionLabel(item.promotion)}
                         </p>
                       )}
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {item.discount_percent > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() => clearLineDiscount(item.cart_key)}
+                            className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100"
+                          >
+                            Remove line discount
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => applyLineDiscount(item.cart_key, 20)}
+                            className="rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-semibold text-blue-800 hover:bg-blue-100"
+                          >
+                            Apply 20% discount
+                          </button>
+                        )}
+                      </div>
                     </div>
                     <div className="flex items-center gap-2">
                       <input
@@ -597,10 +653,29 @@ export default function POSPage() {
           <div className="card p-3 sm:p-4">
             <h2 className="text-base font-semibold text-slate-900">Discount</h2>
             <div className="mt-3 space-y-2">
-              <label className="flex items-center gap-2 rounded-md border border-slate-200 px-3 py-2 text-sm text-slate-700"><input type="radio" checked={discountType === 'none'} onChange={() => setDiscountType('none')} className="h-4 w-4" /> No discount</label>
-              <label className="flex items-center gap-2 rounded-md border border-slate-200 px-3 py-2 text-sm text-slate-700"><input type="radio" checked={discountType === 'senior'} onChange={() => setDiscountType('senior')} className="h-4 w-4" /> Senior citizen (20%)</label>
-              <label className="flex items-center gap-2 rounded-md border border-slate-200 px-3 py-2 text-sm text-slate-700"><input type="radio" checked={discountType === 'custom'} onChange={() => setDiscountType('custom')} className="h-4 w-4" /> Custom</label>
-              {discountType === 'custom' && <input type="number" value={customDiscount} onChange={(e) => setCustomDiscount(Number(e.target.value) || 0)} min={0} max={100} placeholder="Discount %" className="input-field" />}
+              <label className="flex items-center gap-2 rounded-md border border-slate-200 px-3 py-2 text-sm text-slate-700">
+                <input type="radio" checked={discountType === 'none'} onChange={() => setDiscountType('none')} className="h-4 w-4" />
+                No discount
+              </label>
+              <label className="flex items-center gap-2 rounded-md border border-slate-200 px-3 py-2 text-sm text-slate-700">
+                <input type="radio" checked={discountType === 'senior'} onChange={() => setDiscountType('senior')} className="h-4 w-4" />
+                Senior citizen (20%)
+              </label>
+              <label className="flex items-center gap-2 rounded-md border border-slate-200 px-3 py-2 text-sm text-slate-700">
+                <input type="radio" checked={discountType === 'custom'} onChange={() => setDiscountType('custom')} className="h-4 w-4" />
+                Custom
+              </label>
+              {discountType === 'custom' && (
+                <input
+                  type="number"
+                  value={customDiscount}
+                  onChange={(e) => setCustomDiscount(Number(e.target.value) || 0)}
+                  min={0}
+                  max={100}
+                  placeholder="Discount %"
+                  className="input-field"
+                />
+              )}
             </div>
           </div>
 

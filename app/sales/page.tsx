@@ -8,6 +8,8 @@ interface SaleItem {
   id: string | number
   medicineName: string
   quantity: number
+  originalPrice: number
+  discountPercent: number
   price: number
 }
 
@@ -222,7 +224,16 @@ export default function SalesPage() {
 
                       return (
                         <tr key={item.id} className="border-b border-slate-100 last:border-b-0">
-                          <td className="px-3 py-2 text-slate-800">{item.medicineName}</td>
+                          <td className="px-3 py-2 text-slate-800">
+                            <div className="flex flex-col gap-1">
+                              <span>{item.medicineName}</span>
+                              {item.discountPercent > 0 || item.originalPrice > item.price ? (
+                                <span className="inline-flex w-fit rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                                  Line discounted {item.discountPercent > 0 ? `(${item.discountPercent}%)` : ''}
+                                </span>
+                              ) : null}
+                            </div>
+                          </td>
                           <td className="px-3 py-2 text-center">
                             {editingId === sale.id && canManage ? (
                               <input
@@ -257,7 +268,12 @@ export default function SalesPage() {
                 <span>Pharmacist: {sale.pharmacistName}</span>
                 {sale.discountAmount > 0 && (
                   <span className="font-medium text-emerald-700">
-                    Discount: {formatCurrency(sale.discountAmount)}
+                    Global discount: {formatCurrency(sale.discountAmount)}
+                  </span>
+                )}
+                {sale.discountAmount > 0 && (
+                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-medium text-emerald-800">
+                    Globally discounted
                   </span>
                 )}
               </div>

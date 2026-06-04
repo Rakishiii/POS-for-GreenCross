@@ -2,6 +2,9 @@ import { prisma } from '@/lib/prisma'
 import { NextRequest, NextResponse } from 'next/server'
 import { isWithinDays } from '@/lib/promotions'
 
+export const dynamic = 'force-dynamic'
+export const revalidate = 0
+
 function parseDays(value: string | null) {
   const days = Number(value ?? 60)
   return Number.isInteger(days) && days > 0 ? days : 60

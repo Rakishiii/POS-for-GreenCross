@@ -282,6 +282,8 @@ export async function GET() {
         id: item.id,
         medicineName: item.medicine.medicine_name,
         quantity: item.quantity,
+        originalPrice: item.original_price,
+        discountPercent: item.discount_percent,
         price: item.price,
       })),
     }))
@@ -461,6 +463,8 @@ export async function POST(request: NextRequest) {
               batch_id: batchId,
               quantity: item.quantity,
               stock_quantity: stockQuantity,
+              original_price: item.original_price ?? item.price,
+              discount_percent: item.discount_percent ?? 0,
               price: item.price,
             } as any),
           })

@@ -112,6 +112,15 @@ async function getDashboardData() {
 
 export default async function DashboardPage() {
   const data = await getDashboardData()
+  const verses = [
+    { ref: 'Psalm 23:1', text: 'The Lord is my shepherd; I shall not want.' },
+    { ref: 'Philippians 4:13', text: 'I can do all things through Christ who strengthens me.' },
+    { ref: 'Jeremiah 29:11', text: 'For I know the plans I have for you, declares the Lord.' },
+    { ref: 'Proverbs 3:5-6', text: 'Trust in the Lord with all your heart and lean not on your own understanding.' },
+    { ref: 'Matthew 11:28', text: 'Come to me, all who labor and are heavy laden, and I will give you rest.' },
+  ]
+  const todayIndex = new Date().getDate() % verses.length
+  const todaysVerse = verses[todayIndex]
   const formatCurrency = (value: number) =>
     new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(value)
   const formatDate = (value: string | Date) =>
@@ -180,6 +189,12 @@ export default async function DashboardPage() {
           <p className="mt-2 text-3xl font-semibold text-amber-700">{data.lowStockCount}</p>
           <p className="mt-1 text-xs text-slate-500">At or below reorder level</p>
         </div>
+      </div>
+
+      <div className="card p-4">
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-700">Daily Verse</p>
+        <p className="mt-2 text-sm text-slate-800 font-medium">{todaysVerse.text}</p>
+        <p className="mt-1 text-xs text-slate-500">{todaysVerse.ref}</p>
       </div>
 
       <div className="grid gap-4 xl:grid-cols-2">
