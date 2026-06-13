@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { getStoredUser, type SessionUser } from '@/lib/session'
 import ErrorModal from '@/app/components/ErrorModal'
 import FailedQueuedSales from './FailedQueuedSales'
+import { getPriceByMode, usePriceMode } from '@/lib/pricing'
 import {
   OFFLINE_QUEUE_EVENT,
   applySaleToMedicineCache,
@@ -23,13 +24,19 @@ type Medicine = {
   generic_names?: string[] | string | null
   strength?: string | null
   selling_price: number
+  wholesaler_price?: number | null
+  reseller_price?: number | null
   quantity_in_stock: number
   batches?: Array<{
     id: number
+    batch_number?: string
     quantity_remaining: number
     is_active?: boolean
-    batch_number?: string
     expiry_date?: string | Date | null
+    cost_price?: number | null
+    wholesaler_price?: number | null
+    reseller_price?: number | null
+    selling_price?: number | null
   }>
 }
 
@@ -60,10 +67,20 @@ type StockBreakdown = {
   regularStock: number
   promoStock: number
   promoBatchId: number | null
+  regularBatches: NonNullable<Medicine['batches']>
+  promoBatch: NonNullable<Medicine['batches']>[number] | null
 }
 
 const formatCurrency = (value: number) =>
   new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(value)
+
+function pickPrice(...values: Array<number | string | null | undefined>) {
+  for (const value of values) {
+    const parsed = Number(value)
+    if (Number.isFinite(parsed) && parsed > 0) return parsed
+  }
+  return 0
+}
 
 export default function POSPage() {
   const router = useRouter()
@@ -84,6 +101,12 @@ export default function POSPage() {
   const [showFailedModal, setShowFailedModal] = useState(false)
   const [currentUser, setCurrentUser] = useState<SessionUser | null>(null)
   const [promotionsMap, setPromotionsMap] = useState<Record<number, AppliedPromotion | null>>({})
+  const [priceMode] = usePriceMode()
+  const [customerName, setCustomerName] = useState('')
+  const [selectedBatchByMedicineId, setSelectedBatchByMedicineId] = useState<Record<number, string>>({})
+
+  const requiresCustomerName = priceMode !== 'srp'
+  const canSelectBatch = ['Admin', 'Manager'].includes(currentUser?.role || '')
 
   const loadPromotions = useCallback(async () => {
     try {
@@ -178,6 +201,18 @@ export default function POSPage() {
     }
   }, [refreshQueueCount])
 
+  useEffect(() => {
+    if (!requiresCustomerName) {
+      setCustomerName('')
+    }
+  }, [requiresCustomerName])
+
+  useEffect(() => {
+    if (!canSelectBatch) {
+      setSelectedBatchByMedicineId({})
+    }
+  }, [canSelectBatch])
+
   const handleSearch = useCallback(async (q: string) => {
     if (!q || q.trim().length === 0) {
       setSearchResults([])
@@ -215,9 +250,23 @@ export default function POSPage() {
     return promotion.name
   }, [])
 
+  const getBatchModePrice = useCallback((batch: NonNullable<Medicine['batches']>[number] | null | undefined, medicine: Medicine) => {
+    if (!batch) return getPriceByMode(medicine, priceMode)
+
+    switch (priceMode) {
+      case 'reseller':
+        return pickPrice(batch.reseller_price, medicine.reseller_price, batch.selling_price, medicine.selling_price)
+      case 'wholesaler':
+        return pickPrice(batch.wholesaler_price, medicine.wholesaler_price, batch.selling_price, medicine.selling_price)
+      default:
+        return pickPrice(batch.selling_price, medicine.selling_price)
+    }
+  }, [priceMode])
+
   const getPromotionPricing = useCallback((medicine: Medicine) => {
-    const basePrice = medicine.selling_price
     const promotion = promotionsMap[medicine.id]
+    const promoBatch = medicine.batches?.find((batch) => batch.id === promotion?.batchId) ?? null
+    const basePrice = getBatchModePrice(promoBatch, medicine)
 
     if (!promotion) {
       return {
@@ -242,7 +291,7 @@ export default function POSPage() {
       promoPrice: basePrice,
       promotion,
     }
-  }, [promotionsMap])
+  }, [getBatchModePrice, promotionsMap])
 
   const getStockBreakdown = useCallback((medicine: Medicine): StockBreakdown => {
     const promotion = promotionsMap[medicine.id]
@@ -254,18 +303,24 @@ export default function POSPage() {
         return aTime - bTime
       })
 
-    const promoBatchId = promotion?.batchId ?? null
+    const promoBatch = promotion?.batchId
+      ? activeBatches.find((batch) => batch.id === promotion.batchId) ?? null
+      : null
+    const promoBatchId = promoBatch?.id ?? null
     const promoStock = promoBatchId
       ? activeBatches.find((batch) => batch.id === promoBatchId)?.quantity_remaining ?? 0
       : 0
-    const regularStock = activeBatches
+    const regularBatches = activeBatches
       .filter((batch) => batch.id !== promoBatchId)
+    const regularStock = regularBatches
       .reduce((sum, batch) => sum + batch.quantity_remaining, 0)
 
     return {
       regularStock: promotion ? regularStock : medicine.quantity_in_stock,
       promoStock,
       promoBatchId,
+      regularBatches,
+      promoBatch,
     }
   }, [promotionsMap])
 
@@ -377,6 +432,13 @@ export default function POSPage() {
       return
     }
 
+    if (requiresCustomerName && !customerName.trim()) {
+      setModalTitle('Customer name required')
+      setModalMessage('Please enter the reseller or wholesaler customer name before completing this sale.')
+      setIsProcessing(false)
+      return
+    }
+
     setIsProcessing(true)
     const { subtotal, discountAmount, finalTotal } = calculateTotal()
     const saleItems: SalePayload['items'] = cart.map((item) => {
@@ -409,6 +471,7 @@ export default function POSPage() {
       discount_amount: discountAmount,
       final_amount: finalTotal,
       payment_method: paymentMethod,
+      customer_name: requiresCustomerName ? customerName.trim() : null,
       pharmacist_name: currentUser.name,
       user_id: currentUser.id,
       items: saleItems,
@@ -464,6 +527,9 @@ export default function POSPage() {
       <div className="mb-4">
         <h1 className="text-2xl font-semibold text-slate-900">Point of Sale</h1>
         <p className="mt-1 text-sm text-slate-600">Search medicines, build cart, and complete sales</p>
+        <div className="mt-2 inline-flex rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200">
+          Price mode: {priceMode.toUpperCase()}
+        </div>
       </div>
 
       {(isOffline || queuedSalesCount > 0 || isSyncingQueuedSales) && (
@@ -499,33 +565,86 @@ export default function POSPage() {
                   const promotionPricing = getPromotionPricing(medicine)
                   const promo = promotionPricing.promotion
                   const stockBreakdown = getStockBreakdown(medicine)
-                  const regularKey = `medicine-${medicine.id}-regular`
+                  const selectedBatchId = Number(selectedBatchByMedicineId[medicine.id] || 0) || null
+                  const selectedRegularBatch = selectedBatchId
+                    ? stockBreakdown.regularBatches.find((batch) => batch.id === selectedBatchId) ?? null
+                    : null
+                  const autoRegularBatch = stockBreakdown.regularBatches[0] ?? null
+                  const regularBatch = selectedRegularBatch ?? autoRegularBatch
+                  const regularKey = regularBatch ? `medicine-${medicine.id}-batch-${regularBatch.id}` : `medicine-${medicine.id}-regular`
                   const promoKey = stockBreakdown.promoBatchId ? `medicine-${medicine.id}-promo-${stockBreakdown.promoBatchId}` : null
+                  const regularPrice = getBatchModePrice(regularBatch, medicine)
+                  const regularSaleLabel = selectedRegularBatch
+                    ? `Batch #${selectedRegularBatch.batch_number}`
+                    : regularBatch
+                      ? `Auto FEFO - Batch #${regularBatch.batch_number}`
+                      : 'Regular'
                   return (
                     <div key={medicine.id} className="border-b border-slate-100 px-3 py-2.5 last:border-b-0">
                       <div className="mb-2 min-w-0">
-                        <div className="text-sm font-medium text-slate-900">{medicine.medicine_name}</div>
+                        <div className="flex items-center gap-2">
+                          <div className="text-sm font-medium text-slate-900">{medicine.medicine_name}</div>
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                            {priceMode.toUpperCase()}
+                          </span>
+                        </div>
                         <div className="text-xs text-slate-500">
                           {getGenericDisplay(medicine)} - {medicine.strength}
                         </div>
                       </div>
 
                       <div className="space-y-2">
-                        <button
-                          type="button"
-                          onClick={() => addToCart({ medicine, cartKey: regularKey, unitPrice: promotionPricing.basePrice, availableStock: stockBreakdown.regularStock, saleLabel: 'Regular' })}
-                          disabled={stockBreakdown.regularStock <= 0}
-                          className="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 text-left hover:border-emerald-300 hover:bg-emerald-50/60 disabled:cursor-not-allowed disabled:opacity-60"
-                        >
-                          <div>
-                            <div className="text-sm font-semibold text-slate-800">Regular</div>
-                            <div className="text-xs text-slate-500">Regular stock: {stockBreakdown.regularStock}</div>
+                        <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
+                          <div className="flex items-start justify-between gap-3">
+                            <div>
+                              <div className="text-sm font-semibold text-slate-800">Regular</div>
+                              <div className="text-xs text-slate-500">Regular stock: {stockBreakdown.regularStock}</div>
+                            </div>
+                            <div className="text-right">
+                              <div className="text-sm font-semibold text-emerald-700">{formatCurrency(regularPrice)}</div>
+                              <div className="text-[11px] font-medium text-slate-500">{regularSaleLabel}</div>
+                            </div>
                           </div>
-                          <div className="text-right">
-                            <div className="text-sm font-semibold text-emerald-700">{formatCurrency(promotionPricing.basePrice)}</div>
-                            <div className="text-[11px] font-medium text-slate-500">Add regular</div>
-                          </div>
-                        </button>
+
+                          {canSelectBatch && stockBreakdown.regularBatches.length > 0 && (
+                            <label className="mt-2 block text-xs font-medium text-slate-600">
+                              Batch selection
+                              <select
+                                value={selectedBatchByMedicineId[medicine.id] || ''}
+                                onChange={(e) =>
+                                  setSelectedBatchByMedicineId((prev) => ({
+                                    ...prev,
+                                    [medicine.id]: e.target.value,
+                                  }))
+                                }
+                                className="input-field mt-1"
+                              >
+                                <option value="">Auto FEFO (oldest expiry)</option>
+                                {stockBreakdown.regularBatches.map((batch) => (
+                                  <option key={batch.id} value={batch.id}>
+                                    Batch #{batch.batch_number} | Exp {batch.expiry_date ? new Date(batch.expiry_date).toLocaleDateString('en-PH') : 'N/A'} | Qty {batch.quantity_remaining} | {formatCurrency(getBatchModePrice(batch, medicine))}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => regularBatch && addToCart({ medicine, cartKey: regularKey, unitPrice: regularPrice, availableStock: regularBatch.quantity_remaining, batchId: regularBatch.id, saleLabel: regularSaleLabel })}
+                            disabled={!regularBatch || stockBreakdown.regularStock <= 0}
+                            className="mt-2 flex w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 text-left hover:border-emerald-300 hover:bg-emerald-50/60 disabled:cursor-not-allowed disabled:opacity-60"
+                          >
+                            <div>
+                              <div className="text-sm font-semibold text-slate-800">Regular</div>
+                              <div className="text-xs text-slate-500">{regularSaleLabel}</div>
+                            </div>
+                            <div className="text-right">
+                              <div className="text-sm font-semibold text-emerald-700">{formatCurrency(regularPrice)}</div>
+                              <div className="text-[11px] font-medium text-slate-500">Add to cart</div>
+                            </div>
+                          </button>
+                        </div>
 
                         {promo && stockBreakdown.promoBatchId && promotionPricing.promoPrice !== null && (
                           <button
@@ -681,11 +800,22 @@ export default function POSPage() {
 
           <div className="card p-3 sm:p-4">
             <h2 className="text-base font-semibold text-slate-900">Payment</h2>
+            {requiresCustomerName && (
+              <div className="mt-3">
+                <label className="mb-1 block text-sm font-medium text-slate-700">Customer Name *</label>
+                <input
+                  type="text"
+                  value={customerName}
+                  onChange={(e) => setCustomerName(e.target.value)}
+                  placeholder="Customer or pharmacy name"
+                  className="input-field"
+                />
+                <p className="mt-1 text-xs text-slate-500">Required for reseller and wholesaler sales.</p>
+              </div>
+            )}
             <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} className="input-field mt-3">
               <option value="Cash">Cash</option>
               <option value="GCash">GCash</option>
-              <option value="Credit Card">Credit Card</option>
-              <option value="Debit Card">Debit Card</option>
             </select>
           </div>
 

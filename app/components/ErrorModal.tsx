@@ -1,7 +1,5 @@
 "use client"
 
-import { Fragment } from 'react'
-
 export default function ErrorModal({
   open,
   title = 'Error',

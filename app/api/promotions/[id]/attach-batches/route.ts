@@ -33,6 +33,30 @@ export async function POST(
       return NextResponse.json({ error: 'Promotion not found' }, { status: 404 })
     }
 
+      // Prevent attaching batches that are already targeted by other active promotions
+      if (batchIds.length > 0) {
+        const now = new Date()
+        const conflicts = await prisma.promotionTarget.findMany({
+          where: {
+            batch_id: { in: batchIds },
+            promotion: {
+              id: { not: promotionId },
+              active: true,
+              AND: [
+                { OR: [{ start_date: null }, { start_date: { lte: now } }] },
+                { OR: [{ end_date: null }, { end_date: { gte: now } }] },
+              ],
+            },
+          },
+          include: { promotion: true },
+        })
+
+        if (conflicts.length > 0) {
+          const msgs = conflicts.map((c) => `Batch ${c.batch_id} already targeted by promotion "${c.promotion.name}"`).join('; ')
+          return NextResponse.json({ error: `Cannot attach batches: ${msgs}` }, { status: 400 })
+        }
+      }
+
     const existingTargets = await prisma.promotionTarget.findMany({
       where: {
         promotion_id: promotionId,

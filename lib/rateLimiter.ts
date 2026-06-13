@@ -32,8 +32,3 @@ export function checkRateLimit(key: string, max = 60, windowMs = 60_000) {
   store.set(key, existing)
   return { ok: true, remaining: max - existing.count, retryAfter: 0 }
 }
-
-// For dev: allow clearing a key (useful in tests)
-export function clearRateLimit(key: string) {
-  store.delete(key)
-}

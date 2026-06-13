@@ -22,6 +22,8 @@ export default function BatchEditModal({
   const [sellingPrice, setSellingPrice] = useState('')
   const [resellerPrice, setResellerPrice] = useState('')
   const [wholesalerPrice, setWholesalerPrice] = useState('')
+  const [quantityReceived, setQuantityReceived] = useState('')
+  const [quantityRemaining, setQuantityRemaining] = useState('')
   const [expiryDate, setExpiryDate] = useState('')
   const [notes, setNotes] = useState('')
   const [saving, setSaving] = useState(false)
@@ -37,6 +39,8 @@ export default function BatchEditModal({
     setSellingPrice(String(batch.selling_price ?? ''))
     setResellerPrice(String(batch.reseller_price ?? ''))
     setWholesalerPrice(String(batch.wholesaler_price ?? ''))
+    setQuantityReceived(String(batch.quantity_received ?? ''))
+    setQuantityRemaining(String(batch.quantity_remaining ?? ''))
     setNotes(batch.notes ?? '')
     setExpiryDate(batch.expiry_date ? new Date(batch.expiry_date).toISOString().slice(0, 10) : '')
     setConfirmingDelete(false)
@@ -55,6 +59,24 @@ export default function BatchEditModal({
 
     if (!expiryDate) {
       setError('Please enter an expiry date.')
+      return
+    }
+
+    const receivedQuantity = Number(quantityReceived)
+    const remainingQuantity = Number(quantityRemaining)
+
+    if (!Number.isInteger(receivedQuantity) || receivedQuantity < 1) {
+      setError('Quantity received must be a whole number of at least 1.')
+      return
+    }
+
+    if (!Number.isInteger(remainingQuantity) || remainingQuantity < 0) {
+      setError('Quantity remaining must be a whole number of at least 0.')
+      return
+    }
+
+    if (remainingQuantity > receivedQuantity) {
+      setError('Quantity remaining cannot be greater than quantity received.')
       return
     }
 
@@ -84,6 +106,8 @@ export default function BatchEditModal({
           selling_price: Number(sellingPrice),
           reseller_price: resellerPrice === '' ? undefined : Number(resellerPrice),
           wholesaler_price: wholesalerPrice === '' ? undefined : Number(wholesalerPrice),
+          quantity_received: receivedQuantity,
+          quantity_remaining: remainingQuantity,
           expiry_date: expiryDate,
           notes: notes.trim() || null,
         }),
@@ -162,8 +186,10 @@ export default function BatchEditModal({
 
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div>
-            <label className="block text-sm font-semibold text-slate-900">Batch Number</label>
+            <label htmlFor="batch-number" className="block text-sm font-semibold text-slate-900">Batch Number</label>
             <input
+              id="batch-number"
+              name="batch_number"
               value={batchNumber}
               onChange={(e) => setBatchNumber(e.target.value)}
               className="input-field mt-1"
@@ -171,8 +197,10 @@ export default function BatchEditModal({
           </div>
 
           <div>
-            <label className="block text-sm font-semibold text-slate-900">Expiry</label>
+            <label htmlFor="batch-expiry" className="block text-sm font-semibold text-slate-900">Expiry</label>
             <input
+              id="batch-expiry"
+              name="expiry_date"
               type="date"
               value={expiryDate}
               onChange={(e) => setExpiryDate(e.target.value)}
@@ -181,8 +209,38 @@ export default function BatchEditModal({
           </div>
 
           <div>
-            <label className="block text-sm font-semibold text-slate-900">Cost Price (per pc)</label>
+            <label htmlFor="batch-quantity-received" className="block text-sm font-semibold text-slate-900">Quantity Received</label>
             <input
+              id="batch-quantity-received"
+              name="quantity_received"
+              type="number"
+              step="1"
+              min="1"
+              value={quantityReceived}
+              onChange={(e) => setQuantityReceived(e.target.value)}
+              className="input-field mt-1"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="batch-quantity-remaining" className="block text-sm font-semibold text-slate-900">Quantity Remaining</label>
+            <input
+              id="batch-quantity-remaining"
+              name="quantity_remaining"
+              type="number"
+              step="1"
+              min="0"
+              value={quantityRemaining}
+              onChange={(e) => setQuantityRemaining(e.target.value)}
+              className="input-field mt-1"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="batch-cost-price" className="block text-sm font-semibold text-slate-900">Cost Price (per pc)</label>
+            <input
+              id="batch-cost-price"
+              name="cost_price"
               type="number"
               step="0.01"
               min="0"
@@ -193,8 +251,10 @@ export default function BatchEditModal({
           </div>
 
           <div>
-            <label className="block text-sm font-semibold text-slate-900">Selling Price (per pc)</label>
+            <label htmlFor="batch-selling-price" className="block text-sm font-semibold text-slate-900">Selling Price (per pc)</label>
             <input
+              id="batch-selling-price"
+              name="selling_price"
               type="number"
               step="0.01"
               min="0"
@@ -205,8 +265,10 @@ export default function BatchEditModal({
           </div>
 
           <div>
-            <label className="block text-sm font-semibold text-slate-900">Reseller Price (per pc)</label>
+            <label htmlFor="batch-reseller-price" className="block text-sm font-semibold text-slate-900">Reseller Price (per pc)</label>
             <input
+              id="batch-reseller-price"
+              name="reseller_price"
               type="number"
               step="0.01"
               min="0"
@@ -217,8 +279,10 @@ export default function BatchEditModal({
           </div>
 
           <div>
-            <label className="block text-sm font-semibold text-slate-900">Wholesaler Price (per pc)</label>
+            <label htmlFor="batch-wholesaler-price" className="block text-sm font-semibold text-slate-900">Wholesaler Price (per pc)</label>
             <input
+              id="batch-wholesaler-price"
+              name="wholesaler_price"
               type="number"
               step="0.01"
               min="0"
@@ -230,8 +294,10 @@ export default function BatchEditModal({
         </div>
 
         <div className="mt-4">
-          <label className="block text-sm font-semibold text-slate-900">Notes</label>
+          <label htmlFor="batch-notes" className="block text-sm font-semibold text-slate-900">Notes</label>
           <textarea
+            id="batch-notes"
+            name="notes"
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             rows={3}

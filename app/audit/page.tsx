@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { getStoredUser, type SessionUser } from '@/lib/session'
+import ConfirmModal from '@/app/components/ConfirmModal'
 
 interface AuditLog {
   id: number
@@ -18,6 +19,8 @@ export default function AuditLogPage() {
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState<'ALL' | 'EDIT' | 'DELETE'>('ALL')
   const [currentUser, setCurrentUser] = useState<SessionUser | null>(null)
+  const [pendingDeleteLog, setPendingDeleteLog] = useState<AuditLog | null>(null)
+  const [deleteLoading, setDeleteLoading] = useState(false)
 
   useEffect(() => {
     setCurrentUser(getStoredUser())
@@ -43,10 +46,23 @@ export default function AuditLogPage() {
       alert('Manager or Admin access required')
       return
     }
-    if (!confirm('Delete this audit log?')) return
+
+    const log = logs.find((entry) => entry.id === id)
+    if (!log) {
+      alert('Audit log not found')
+      return
+    }
+
+    setPendingDeleteLog(log)
+  }
+
+  async function confirmDeleteLog() {
+    if (!pendingDeleteLog) return
+
+    setDeleteLoading(true)
 
     try {
-      const response = await fetch(`/api/audit-logs/${id}`, { method: 'DELETE' })
+      const response = await fetch(`/api/audit-logs/${pendingDeleteLog.id}`, { method: 'DELETE' })
       if (response.ok) {
         await fetchLogs()
       } else {
@@ -56,27 +72,9 @@ export default function AuditLogPage() {
     } catch (error) {
       console.error('Error deleting log:', error)
       alert('Failed to delete log')
-    }
-  }
-
-  async function clearAllLogs() {
-    if (!canManage) {
-      alert('Manager or Admin access required')
-      return
-    }
-    if (!confirm('Delete all audit logs? This cannot be undone.')) return
-
-    try {
-      const response = await fetch('/api/audit-logs', { method: 'DELETE' })
-      if (response.ok) {
-        await fetchLogs()
-      } else {
-        const data = await response.json().catch(() => ({}))
-        alert(data.error || 'Failed to clear logs')
-      }
-    } catch (error) {
-      console.error('Error clearing logs:', error)
-      alert('Failed to clear logs')
+    } finally {
+      setDeleteLoading(false)
+      setPendingDeleteLog(null)
     }
   }
 
@@ -119,20 +117,22 @@ export default function AuditLogPage() {
 
       return (
         <div className="mt-1 space-y-1 text-xs text-slate-600">
-          {Object.entries(changes).map(([key, value]: [string, any]) => (
-            <div key={key}>
-              <span className="font-semibold">{formatChangeLabel(key)}:</span>{' '}
-              {value && typeof value === 'object' && 'old' in value && 'new' in value ? (
-                <>
-                  <span className="text-red-600">{String(value.old)}</span>{' '}
-                  <span className="text-slate-500">-&gt;</span>{' '}
-                  <span className="text-green-700">{String(value.new)}</span>
-                </>
-              ) : (
-                <span>{String(value)}</span>
-              )}
-            </div>
-          ))}
+          {Object.entries(changes)
+            .filter(([key]) => key !== 'batch_id')
+            .map(([key, value]: [string, any]) => (
+              <div key={key}>
+                <span className="font-semibold">{formatChangeLabel(key)}:</span>{' '}
+                {value && typeof value === 'object' && 'old' in value && 'new' in value ? (
+                  <>
+                    <span className="text-red-600">{String(value.old)}</span>{' '}
+                    <span className="text-slate-500">-&gt;</span>{' '}
+                    <span className="text-green-700">{String(value.new)}</span>
+                  </>
+                ) : (
+                  <span>{String(value)}</span>
+                )}
+              </div>
+            ))}
         </div>
       )
     } catch {
@@ -159,11 +159,8 @@ export default function AuditLogPage() {
           </p>
         </div>
       ) : (
-        <div className="card mb-4 flex flex-wrap items-center justify-between gap-2 border-emerald-200 bg-emerald-50/60 p-3">
+        <div className="card mb-4 border-emerald-200 bg-emerald-50/60 p-3">
           <p className="text-sm font-semibold text-emerald-900">Manager/Admin mode enabled</p>
-          <button onClick={clearAllLogs} className="btn-secondary">
-            Clear All
-          </button>
         </div>
       )}
 
@@ -232,6 +229,26 @@ export default function AuditLogPage() {
           ))}
         </div>
       )}
+
+      <ConfirmModal
+        open={!!pendingDeleteLog}
+        title="Delete Audit Log"
+        message={
+          pendingDeleteLog
+            ? `Delete ${pendingDeleteLog.action.toLowerCase()} log for ${pendingDeleteLog.medicine_name}? This will restore the previous values before removing the log.`
+            : ''
+        }
+        confirmLabel="Delete log"
+        cancelLabel="Keep log"
+        tone="danger"
+        loading={deleteLoading}
+        onConfirm={confirmDeleteLog}
+        onClose={() => {
+          if (!deleteLoading) {
+            setPendingDeleteLog(null)
+          }
+        }}
+      />
     </div>
   )
 }

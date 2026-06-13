@@ -110,6 +110,7 @@ model Sale {
   discount_amount Float       @default(0)
   final_amount    Float
   payment_method  String
+  customer_name   String?
   pharmacist_name String      @default("Unknown")  // Keep for backward compatibility
   user_id         Int?        // Logged-in user who made the sale
   client_id       String?     @unique

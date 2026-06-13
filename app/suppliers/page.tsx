@@ -272,7 +272,7 @@ export default function SuppliersPage() {
                     <button
                       type="button"
                       onClick={() => setDeletingSupplier(supplier)}
-                      className="rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-red-700"
+                      className="btn-danger px-3 py-1.5 text-xs"
                     >
                       Delete supplier
                     </button>
@@ -389,14 +389,14 @@ export default function SuppliersPage() {
                               <button
                                 type="button"
                                 onClick={() => openEditModal(batch)}
-                                className="btn-secondary w-full sm:w-auto"
+                                className="btn-primary w-full px-3 py-1.5 text-xs sm:w-auto"
                               >
                                 Edit
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setDeletingBatch(batch)}
-                                className="btn-danger w-full sm:w-auto"
+                                className="btn-danger w-full px-3 py-1.5 text-xs sm:w-auto"
                               >
                                 Delete
                               </button>

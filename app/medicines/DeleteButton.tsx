@@ -1,16 +1,29 @@
 'use client'
 
+import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import ConfirmModal from '@/app/components/ConfirmModal'
 import { getStoredUser } from '@/lib/session'
 
-export default function DeleteButton({ id, onDelete }: { id: number; onDelete?: () => void }) {
+export default function DeleteButton({
+  id,
+  medicineName,
+  className = 'btn-danger px-2 py-1 text-xs',
+  onDelete,
+}: {
+  id: number
+  medicineName?: string
+  className?: string
+  onDelete?: () => void | Promise<void>
+}) {
   const router = useRouter()
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const [deleteLoading, setDeleteLoading] = useState(false)
 
-  async function handleDelete() {
-    if (!confirm('Are you sure you want to delete this medicine?')) {
-      return
-    }
+  const medicineLabel = medicineName?.trim() || 'this medicine'
 
+  async function confirmDelete() {
+    setDeleteLoading(true)
     try {
       const user = getStoredUser()
       const res = await fetch(`/api/medicines/${id}`, {
@@ -25,7 +38,7 @@ export default function DeleteButton({ id, onDelete }: { id: number; onDelete?: 
 
       if (res.ok) {
         if (onDelete) {
-          onDelete()
+          await onDelete()
         } else {
           router.refresh()
         }
@@ -34,15 +47,37 @@ export default function DeleteButton({ id, onDelete }: { id: number; onDelete?: 
       }
     } catch (error) {
       alert('Error deleting medicine')
+    } finally {
+      setDeleteLoading(false)
+      setConfirmOpen(false)
     }
   }
 
   return (
-    <button
-      onClick={handleDelete}
-      className="rounded-md px-2 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 hover:text-red-800"
-    >
-      Delete
-    </button>
+    <>
+      <button
+        type="button"
+        onClick={() => setConfirmOpen(true)}
+        className={className}
+      >
+        Delete
+      </button>
+
+      <ConfirmModal
+        open={confirmOpen}
+        title="Delete Medicine"
+        message={`Delete ${medicineLabel}? This will remove it from inventory.`}
+        confirmLabel="Delete medicine"
+        cancelLabel="Keep medicine"
+        tone="danger"
+        loading={deleteLoading}
+        onConfirm={confirmDelete}
+        onClose={() => {
+          if (!deleteLoading) {
+            setConfirmOpen(false)
+          }
+        }}
+      />
+    </>
   )
 }

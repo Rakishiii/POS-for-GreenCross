@@ -13,7 +13,23 @@ export async function GET() {
         batches: {
           where: { is_active: true },
           orderBy: { expiry_date: 'asc' },
-          include: {
+          select: {
+            id: true,
+            medicine_id: true,
+            batch_number: true,
+            expiry_date: true,
+            supplier_id: true,
+            cost_price: true,
+            wholesaler_price: true,
+            reseller_price: true,
+            selling_price: true,
+            quantity_received: true,
+            quantity_remaining: true,
+            date_received: true,
+            notes: true,
+            is_active: true,
+            created_at: true,
+            updated_at: true,
             supplier: {
               select: { supplier_name: true },
             },

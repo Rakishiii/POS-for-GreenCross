@@ -1,6 +1,5 @@
 'use client'
 
-import Link from 'next/link'
 import { type FormEvent, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { getStoredUser, setStoredUser } from '@/lib/session'
@@ -72,9 +71,11 @@ export default function LoginPage() {
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>
-          <ErrorModal open={!!errorMessage} message={errorMessage} onClose={() => setErrorMessage(null)} />
-            <label className="mb-1 block text-sm font-medium text-slate-700">Email</label>
+            <ErrorModal open={!!errorMessage} message={errorMessage} onClose={() => setErrorMessage(null)} />
+            <label htmlFor="login-email" className="mb-1 block text-sm font-medium text-slate-700">Email</label>
             <input
+              id="login-email"
+              name="email"
               type="email"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
@@ -84,8 +85,10 @@ export default function LoginPage() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-sm font-medium text-slate-700">Password</label>
+            <label htmlFor="login-password" className="mb-1 block text-sm font-medium text-slate-700">Password</label>
             <input
+              id="login-password"
+              name="password"
               type="password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}

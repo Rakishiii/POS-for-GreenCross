@@ -1,6 +1,235 @@
 import { prisma } from '@/lib/prisma'
 import { NextRequest, NextResponse } from 'next/server'
 
+type AuditChangeEntry = {
+  old: unknown
+  new: unknown
+}
+
+type AuditChanges = Record<string, AuditChangeEntry> & {
+  deleted_medicine?: {
+    name: string
+    generic_name: string | null
+    generic_names: string[] | null
+    dosage_form: string
+    strength: string
+    category: string
+    classification: string
+    product_type: string
+    cost_price: number
+    wholesaler_price: number
+    reseller_price: number
+    selling_price: number
+    quantity_in_stock: number
+    expiry_date: string | null
+    reorder_level: number
+    requires_prescription: boolean
+    supplier_id: number | null
+  }
+}
+
+function parseChanges(changes: string): AuditChanges {
+  try {
+    return JSON.parse(changes) as AuditChanges
+  } catch {
+    return {}
+  }
+}
+
+function asDateOrFallback(value: unknown) {
+  if (!value) return new Date('9999-12-31')
+  const parsed = new Date(String(value))
+  return Number.isNaN(parsed.getTime()) ? new Date('9999-12-31') : parsed
+}
+
+async function syncMedicineFromBatches(tx: any, medicineId: number) {
+  const activeBatches = await tx.batch.findMany({
+    where: {
+      medicine_id: medicineId,
+      is_active: true,
+    },
+    orderBy: { expiry_date: 'asc' },
+  })
+
+  const nearestBatch = activeBatches[0] ?? null
+  const totalQuantity = activeBatches.reduce(
+    (sum: number, batch: { quantity_remaining: number }) => sum + batch.quantity_remaining,
+    0
+  )
+
+  const medicine = await tx.medicine.findUnique({
+    where: { id: medicineId },
+    select: {
+      expiry_date: true,
+      cost_price: true,
+      wholesaler_price: true,
+      reseller_price: true,
+      selling_price: true,
+    },
+  })
+
+  if (!medicine) return
+
+  await tx.medicine.update({
+    where: { id: medicineId },
+    data: {
+      quantity_in_stock: totalQuantity,
+      expiry_date: nearestBatch?.expiry_date ?? medicine.expiry_date,
+      cost_price: nearestBatch?.cost_price ?? medicine.cost_price,
+      wholesaler_price: nearestBatch?.wholesaler_price ?? medicine.wholesaler_price,
+      reseller_price: nearestBatch?.reseller_price ?? medicine.reseller_price,
+      selling_price: nearestBatch?.selling_price ?? medicine.selling_price,
+    },
+  })
+}
+
+async function rollbackMedicineEdit(tx: any, log: { medicine_id: number | null; changes: string }) {
+  const changes = parseChanges(log.changes)
+  if (!log.medicine_id) {
+    throw new Error('Medicine rollback requires a medicine reference')
+  }
+
+  const medicine = await tx.medicine.findUnique({ where: { id: log.medicine_id } })
+
+  if (!medicine) {
+    throw new Error('Medicine not found for rollback')
+  }
+
+  const updateData: Record<string, unknown> = {}
+
+  if (changes.medicine_name) updateData.medicine_name = changes.medicine_name.old
+  if (changes.generic_names) {
+    const genericNames = Array.isArray(changes.generic_names.old) ? (changes.generic_names.old as string[]) : []
+    updateData.generic_name = genericNames.length > 0 ? genericNames[0] : null
+    updateData.generic_names = genericNames.length > 0 ? JSON.stringify(genericNames) : null
+  }
+  if (changes.dosage_form) updateData.dosage_form = changes.dosage_form.old
+  if (changes.strength) updateData.strength = changes.strength.old
+  if (changes.category) updateData.category = changes.category.old
+  if (changes.classification) updateData.classification = changes.classification.old
+  if (changes.product_type) updateData.product_type = changes.product_type.old
+  if (changes.cost_price) updateData.cost_price = Number(changes.cost_price.old)
+  if (changes.wholesaler_price) updateData.wholesaler_price = Number(changes.wholesaler_price.old)
+  if (changes.reseller_price) updateData.reseller_price = Number(changes.reseller_price.old)
+  if (changes.selling_price) updateData.selling_price = Number(changes.selling_price.old)
+  if (changes.quantity_in_stock) updateData.quantity_in_stock = Number(changes.quantity_in_stock.old)
+  if (changes.expiry_date) updateData.expiry_date = asDateOrFallback(changes.expiry_date.old)
+  if (changes.reorder_level) updateData.reorder_level = Number(changes.reorder_level.old)
+  if (changes.requires_prescription) updateData.requires_prescription = Boolean(changes.requires_prescription.old)
+  if (changes.supplier_id) {
+    updateData.supplier_id = changes.supplier_id.old === null ? null : Number(changes.supplier_id.old)
+  }
+
+  await tx.medicine.update({
+    where: { id: log.medicine_id },
+    data: updateData,
+  })
+
+  const activeBatches = await tx.batch.findMany({
+    where: { medicine_id: log.medicine_id, is_active: true },
+    orderBy: { id: 'asc' },
+  })
+
+  if (activeBatches.length === 1) {
+    await tx.batch.update({
+      where: { id: activeBatches[0].id },
+      data: {
+        expiry_date: changes.expiry_date ? asDateOrFallback(changes.expiry_date.old) : activeBatches[0].expiry_date,
+        cost_price: changes.cost_price ? Number(changes.cost_price.old) : activeBatches[0].cost_price,
+        wholesaler_price: changes.wholesaler_price ? Number(changes.wholesaler_price.old) : activeBatches[0].wholesaler_price,
+        reseller_price: changes.reseller_price ? Number(changes.reseller_price.old) : activeBatches[0].reseller_price,
+        selling_price: changes.selling_price ? Number(changes.selling_price.old) : activeBatches[0].selling_price,
+        supplier_id: changes.supplier_id ? (changes.supplier_id.old === null ? null : Number(changes.supplier_id.old)) : activeBatches[0].supplier_id,
+      },
+    })
+  }
+}
+
+async function rollbackBatchEdit(tx: any, log: { medicine_id: number | null; medicine_name: string; changes: string }) {
+  if (!log.medicine_id) {
+    throw new Error('Batch rollback requires a medicine reference')
+  }
+
+  const changes = parseChanges(log.changes)
+  const batchSearch: Record<string, unknown> = { medicine_id: log.medicine_id }
+
+  if (changes.batch_id !== undefined) {
+    batchSearch.id = Number(changes.batch_id)
+  } else if (changes.batch_number?.new !== undefined) {
+    batchSearch.batch_number = String(changes.batch_number.new)
+  } else if (changes.expiry_date?.new !== undefined) {
+    batchSearch.expiry_date = asDateOrFallback(changes.expiry_date.new)
+  } else if (changes.notes?.new !== undefined) {
+    batchSearch.notes = changes.notes.new === null ? null : String(changes.notes.new)
+  }
+
+  const batch = await tx.batch.findFirst({
+    where: batchSearch,
+    orderBy: { updated_at: 'desc' },
+  })
+
+  if (!batch) {
+    throw new Error('Batch not found for rollback')
+  }
+
+  await tx.batch.update({
+    where: { id: batch.id },
+    data: {
+      batch_number: changes.batch_number ? String(changes.batch_number.old) : batch.batch_number,
+      expiry_date: changes.expiry_date ? asDateOrFallback(changes.expiry_date.old) : batch.expiry_date,
+      supplier_id: changes.supplier_id ? (changes.supplier_id.old === null ? null : Number(changes.supplier_id.old)) : batch.supplier_id,
+      cost_price: changes.cost_price ? Number(changes.cost_price.old) : batch.cost_price,
+      wholesaler_price: changes.wholesaler_price ? Number(changes.wholesaler_price.old) : batch.wholesaler_price,
+      reseller_price: changes.reseller_price ? Number(changes.reseller_price.old) : batch.reseller_price,
+      selling_price: changes.selling_price ? Number(changes.selling_price.old) : batch.selling_price,
+      quantity_received: changes.quantity_received ? Number(changes.quantity_received.old) : batch.quantity_received,
+      quantity_remaining: changes.quantity_remaining ? Number(changes.quantity_remaining.old) : batch.quantity_remaining,
+      notes: changes.notes ? (changes.notes.old === null ? null : String(changes.notes.old)) : batch.notes,
+    },
+  })
+
+  await syncMedicineFromBatches(tx, log.medicine_id)
+}
+
+async function restoreDeletedMedicine(tx: any, log: { medicine_id: number | null; changes: string }) {
+  const changes = parseChanges(log.changes)
+  const deleted = changes.deleted_medicine
+
+  if (!deleted) {
+    throw new Error('Deleted medicine payload not found')
+  }
+
+  if (log.medicine_id) {
+    const existing = await tx.medicine.findUnique({ where: { id: log.medicine_id } })
+    if (existing) {
+      throw new Error('Medicine already exists')
+    }
+  }
+
+  await tx.medicine.create({
+    data: {
+      id: log.medicine_id ?? undefined,
+      medicine_name: deleted.name,
+      generic_name: deleted.generic_name,
+      generic_names: deleted.generic_names ? JSON.stringify(deleted.generic_names) : null,
+      dosage_form: deleted.dosage_form,
+      strength: deleted.strength,
+      category: deleted.category,
+      classification: deleted.classification,
+      product_type: deleted.product_type,
+      cost_price: deleted.cost_price,
+      wholesaler_price: deleted.wholesaler_price,
+      reseller_price: deleted.reseller_price,
+      selling_price: deleted.selling_price,
+      quantity_in_stock: deleted.quantity_in_stock,
+      expiry_date: asDateOrFallback(deleted.expiry_date),
+      reorder_level: deleted.reorder_level,
+      requires_prescription: deleted.requires_prescription,
+      supplier_id: deleted.supplier_id,
+    },
+  })
+}
+
 export async function DELETE(
   request: NextRequest,
   { params }: { params: { id: string } }
@@ -13,17 +242,37 @@ export async function DELETE(
       return NextResponse.json({ error: 'Invalid log id' }, { status: 400 })
     }
 
-    const result = await prisma.medicineAuditLog.deleteMany({
-      where: { id: logId }
-    })
+    const log = await prisma.medicineAuditLog.findUnique({ where: { id: logId } })
 
-    if (result.count === 0) {
+    if (!log) {
       return NextResponse.json({ error: 'Audit log not found' }, { status: 404 })
     }
+
+    await prisma.$transaction(async (tx) => {
+      const changes = parseChanges(log.changes)
+
+      const hasBatchSpecificChanges = Boolean(
+        changes.batch_id ||
+        changes.batch_number ||
+        changes.expiry_date ||
+        changes.notes
+      )
+
+      if (changes.deleted_medicine) {
+        await restoreDeletedMedicine(tx, log)
+      } else if (log.action === 'EDIT' && hasBatchSpecificChanges) {
+        await rollbackBatchEdit(tx, log)
+      } else if (log.action === 'EDIT' && log.medicine_id) {
+        await rollbackMedicineEdit(tx, log)
+      }
+
+      await tx.medicineAuditLog.delete({ where: { id: logId } })
+    })
 
     return NextResponse.json({ success: true })
   } catch (error) {
     console.error('Error deleting audit log:', error)
-    return NextResponse.json({ error: 'Failed to delete log' }, { status: 500 })
+    const message = error instanceof Error ? error.message : 'Failed to delete log'
+    return NextResponse.json({ error: message }, { status: 500 })
   }
 }

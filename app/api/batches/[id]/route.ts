@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/prisma'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuditActorLabel } from '@/lib/audit'
+import { MAX_STOCK_QUANTITY, parseIntegerInRange } from '@/lib/validation'
 
 function parseBatchId(rawId: string) {
   const batchId = parseInt(rawId, 10)
@@ -44,8 +45,8 @@ async function resolveSupplierId(data: any) {
   return null
 }
 
-async function syncMedicineFromBatches(medicineId: number) {
-  const activeBatches = await prisma.batch.findMany({
+async function syncMedicineFromBatches(db: any, medicineId: number) {
+  const activeBatches = await db.batch.findMany({
     where: {
       medicine_id: medicineId,
       is_active: true,
@@ -59,11 +60,13 @@ async function syncMedicineFromBatches(medicineId: number) {
     0
   )
 
-  const medicine = await prisma.medicine.findUnique({
+  const medicine = await db.medicine.findUnique({
     where: { id: medicineId },
     select: {
       expiry_date: true,
       cost_price: true,
+      wholesaler_price: true,
+      reseller_price: true,
       selling_price: true,
     },
   })
@@ -72,12 +75,14 @@ async function syncMedicineFromBatches(medicineId: number) {
     return
   }
 
-  await prisma.medicine.update({
+  await db.medicine.update({
     where: { id: medicineId },
     data: {
       quantity_in_stock: totalQuantity,
       expiry_date: nearestBatch?.expiry_date ?? medicine.expiry_date,
       cost_price: nearestBatch?.cost_price ?? medicine.cost_price,
+      wholesaler_price: nearestBatch?.wholesaler_price ?? medicine.wholesaler_price,
+      reseller_price: nearestBatch?.reseller_price ?? medicine.reseller_price,
       selling_price: nearestBatch?.selling_price ?? medicine.selling_price,
     },
   })
@@ -108,19 +113,73 @@ export async function PUT(
       ? await resolveSupplierId(data)
       : existingBatch.supplier_id
 
-    const updatedBatch = await prisma.batch.update({
-      where: { id: batchId },
-      data: {
-        batch_number: data.batch_number ?? existingBatch.batch_number,
-        expiry_date: data.expiry_date ? new Date(data.expiry_date) : existingBatch.expiry_date,
-        supplier_id: supplierId,
-        cost_price: data.cost_price !== undefined && data.cost_price !== null ? Number(data.cost_price) : existingBatch.cost_price,
-        selling_price: data.selling_price !== undefined && data.selling_price !== null ? Number(data.selling_price) : existingBatch.selling_price,
-        notes: data.notes !== undefined ? (data.notes || null) : existingBatch.notes,
-      },
-    })
+    let nextQuantityReceived = existingBatch.quantity_received
+    if (data.quantity_received !== undefined && data.quantity_received !== null) {
+      const parsed = parseIntegerInRange(data.quantity_received, 'Quantity received', { min: 1 })
+      if ('error' in parsed) {
+        return NextResponse.json({ error: parsed.error }, { status: 400 })
+      }
+      nextQuantityReceived = parsed.value
+    }
 
-    await syncMedicineFromBatches(updatedBatch.medicine_id)
+    let nextQuantityRemaining = existingBatch.quantity_remaining
+    if (data.quantity_remaining !== undefined && data.quantity_remaining !== null) {
+      const parsed = parseIntegerInRange(data.quantity_remaining, 'Quantity remaining', { min: 0 })
+      if ('error' in parsed) {
+        return NextResponse.json({ error: parsed.error }, { status: 400 })
+      }
+      nextQuantityRemaining = parsed.value
+    }
+
+    if (nextQuantityRemaining > nextQuantityReceived) {
+      return NextResponse.json(
+        { error: 'Quantity remaining cannot be greater than quantity received.' },
+        { status: 400 }
+      )
+    }
+
+    const otherActiveQuantity = await prisma.batch.aggregate({
+      where: {
+        medicine_id: existingBatch.medicine_id,
+        is_active: true,
+        id: { not: existingBatch.id },
+      },
+      _sum: { quantity_remaining: true },
+    })
+    const nextTotalStock =
+      (otherActiveQuantity._sum.quantity_remaining || 0) +
+      (existingBatch.is_active ? nextQuantityRemaining : 0)
+
+    if (nextTotalStock > MAX_STOCK_QUANTITY) {
+      return NextResponse.json(
+        {
+          error: `Total stock would become ${nextTotalStock.toLocaleString()}, above the ${MAX_STOCK_QUANTITY.toLocaleString()} limit.`,
+        },
+        { status: 400 }
+      )
+    }
+
+    const updatedBatch = await prisma.$transaction(async (tx) => {
+      const savedBatch = await tx.batch.update({
+        where: { id: batchId },
+        data: {
+          batch_number: data.batch_number ?? existingBatch.batch_number,
+          expiry_date: data.expiry_date ? new Date(data.expiry_date) : existingBatch.expiry_date,
+          supplier_id: supplierId,
+          cost_price: data.cost_price !== undefined && data.cost_price !== null ? Number(data.cost_price) : existingBatch.cost_price,
+          wholesaler_price: data.wholesaler_price !== undefined && data.wholesaler_price !== null ? Number(data.wholesaler_price) : existingBatch.wholesaler_price,
+          reseller_price: data.reseller_price !== undefined && data.reseller_price !== null ? Number(data.reseller_price) : existingBatch.reseller_price,
+          selling_price: data.selling_price !== undefined && data.selling_price !== null ? Number(data.selling_price) : existingBatch.selling_price,
+          quantity_received: nextQuantityReceived,
+          quantity_remaining: nextQuantityRemaining,
+          notes: data.notes !== undefined ? (data.notes || null) : existingBatch.notes,
+        },
+      })
+
+      await syncMedicineFromBatches(tx, savedBatch.medicine_id)
+
+      return savedBatch
+    })
 
     // Create an audit log entry for batch edits (so admins can see modifications)
     try {
@@ -151,6 +210,22 @@ export async function PUT(
         changes.selling_price = { old: existingBatch.selling_price, new: data.selling_price }
       }
 
+      if (existingBatch.reseller_price !== (data.reseller_price !== undefined && data.reseller_price !== null ? Number(data.reseller_price) : existingBatch.reseller_price)) {
+        changes.reseller_price = { old: existingBatch.reseller_price, new: data.reseller_price }
+      }
+
+      if (existingBatch.wholesaler_price !== (data.wholesaler_price !== undefined && data.wholesaler_price !== null ? Number(data.wholesaler_price) : existingBatch.wholesaler_price)) {
+        changes.wholesaler_price = { old: existingBatch.wholesaler_price, new: data.wholesaler_price }
+      }
+
+      if (existingBatch.quantity_received !== nextQuantityReceived) {
+        changes.quantity_received = { old: existingBatch.quantity_received, new: nextQuantityReceived }
+      }
+
+      if (existingBatch.quantity_remaining !== nextQuantityRemaining) {
+        changes.quantity_remaining = { old: existingBatch.quantity_remaining, new: nextQuantityRemaining }
+      }
+
       const oldNotes = existingBatch.notes ?? null
       const newNotes = data.notes !== undefined ? (data.notes || null) : oldNotes
       if (oldNotes !== newNotes) {
@@ -158,6 +233,8 @@ export async function PUT(
       }
 
       if (Object.keys(changes).length > 0) {
+        changes.batch_id = updatedBatch.id
+
         const medicine = await prisma.medicine.findUnique({ where: { id: updatedBatch.medicine_id }, select: { medicine_name: true } })
 
         await prisma.medicineAuditLog.create({
@@ -199,14 +276,16 @@ export async function DELETE(
       return NextResponse.json({ error: 'Batch not found' }, { status: 404 })
     }
 
-    await prisma.batch.update({
-      where: { id: batchId },
-      data: {
-        is_active: false,
-      },
-    })
+    await prisma.$transaction(async (tx) => {
+      await tx.batch.update({
+        where: { id: batchId },
+        data: {
+          is_active: false,
+        },
+      })
 
-    await syncMedicineFromBatches(existingBatch.medicine_id)
+      await syncMedicineFromBatches(tx, existingBatch.medicine_id)
+    })
 
     return NextResponse.json({ success: true })
   } catch (error) {

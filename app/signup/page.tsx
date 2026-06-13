@@ -82,8 +82,10 @@ export default function SignupPage() {
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>
-            <label className="mb-1 block text-sm font-medium text-slate-700">Full Name</label>
+            <label htmlFor="signup-name" className="mb-1 block text-sm font-medium text-slate-700">Full Name</label>
             <input
+              id="signup-name"
+              name="name"
               type="text"
               value={name}
               onChange={(event) => setName(event.target.value)}
@@ -93,8 +95,10 @@ export default function SignupPage() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-sm font-medium text-slate-700">Email</label>
+            <label htmlFor="signup-email" className="mb-1 block text-sm font-medium text-slate-700">Email</label>
             <input
+              id="signup-email"
+              name="email"
               type="email"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
@@ -104,8 +108,10 @@ export default function SignupPage() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-sm font-medium text-slate-700">Password</label>
+            <label htmlFor="signup-password" className="mb-1 block text-sm font-medium text-slate-700">Password</label>
             <input
+              id="signup-password"
+              name="password"
               type="password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
@@ -115,8 +121,8 @@ export default function SignupPage() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-sm font-medium text-slate-700">Role</label>
-            <select value={role} onChange={(event) => setRole(event.target.value)} className="input-field">
+            <label htmlFor="signup-role" className="mb-1 block text-sm font-medium text-slate-700">Role</label>
+            <select id="signup-role" name="role" value={role} onChange={(event) => setRole(event.target.value)} className="input-field">
               <option value="Cashier">Cashier</option>
               <option value="Pharmacist">Pharmacist</option>
               <option value="Manager">Manager</option>

@@ -19,6 +19,7 @@ interface Sale {
   discountAmount: number
   finalAmount: number
   paymentMethod: string
+  customerName?: string | null
   pharmacistName: string
   createdAt: string
   items: SaleItem[]
@@ -265,6 +266,7 @@ export default function SalesPage() {
 
               <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
                 <span>Payment: {sale.paymentMethod}</span>
+                {sale.customerName && <span>Customer: {sale.customerName}</span>}
                 <span>Pharmacist: {sale.pharmacistName}</span>
                 {sale.discountAmount > 0 && (
                   <span className="font-medium text-emerald-700">

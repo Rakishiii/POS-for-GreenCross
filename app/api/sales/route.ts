@@ -276,6 +276,7 @@ export async function GET() {
       discountAmount: sale.discount_amount,
       finalAmount: sale.final_amount,
       paymentMethod: sale.payment_method,
+      customerName: sale.customer_name,
       pharmacistName: sale.user?.name || sale.pharmacist_name,
       createdAt: sale.sale_date,
       items: sale.items.map((item) => ({
@@ -399,6 +400,7 @@ export async function POST(request: NextRequest) {
             discount_amount: data.discount_amount,
             final_amount: data.final_amount,
             payment_method: data.payment_method,
+            customer_name: data.customer_name?.trim() || null,
             pharmacist_name: linkedUser?.name || data.pharmacist_name || 'Unknown',
             user_id: linkedUser?.id || null,
             client_id: clientId,

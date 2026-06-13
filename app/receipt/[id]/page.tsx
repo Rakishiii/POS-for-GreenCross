@@ -189,6 +189,12 @@ export default async function ReceiptPage({ params }: { params: { id: string } }
           </div>
 
           <div className="space-y-1 text-center text-xs">
+            {sale.customer_name && (
+              <div>
+                <div className="text-slate-600">Customer</div>
+                <div className="font-semibold">{sale.customer_name}</div>
+              </div>
+            )}
             <div>
               <div className="text-slate-600">Payment</div>
               <div className="font-semibold">{sale.payment_method}</div>

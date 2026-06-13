@@ -13,14 +13,16 @@ function isAuthPath(pathname: string) {
   return AUTH_PATHS.includes(pathname)
 }
 
-function PriceModeSelector() {
+function PriceModeSelector({ id, className = '' }: { id: string; className?: string }) {
   const [mode, setMode] = usePriceMode()
 
   return (
     <select
+      id={id}
+      name="price_mode"
       value={mode}
       onChange={(e) => setMode(e.target.value as any)}
-      className="select-price-mode mt-1"
+      className={`select-price-mode mt-1 ${className}`}
     >
       <option value="srp">SRP</option>
       <option value="reseller">Reseller</option>
@@ -34,8 +36,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter()
   const [currentUser, setCurrentUser] = useState<SessionUser | null | undefined>(undefined)
   const [sessionInitialized, setSessionInitialized] = useState(false)
+  const [priceMode, setPriceMode] = usePriceMode()
 
   const authPage = useMemo(() => isAuthPath(pathname), [pathname])
+  const canChangePriceMode = currentUser ? ['Admin', 'Manager'].includes(currentUser.role) : false
 
   // First effect: initialize session from localStorage (runs once)
   useEffect(() => {
@@ -88,6 +92,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     void cleanup()
   }, [])
 
+  useEffect(() => {
+    if (!currentUser) return
+
+    if (!canChangePriceMode && priceMode !== 'srp') {
+      setPriceMode('srp')
+    }
+  }, [canChangePriceMode, currentUser, priceMode, setPriceMode])
+
   // Second effect: handle redirects (only after session is initialized)
   useEffect(() => {
     if (!sessionInitialized) return
@@ -126,20 +138,16 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen md:flex">
       <aside className="hidden w-64 border-r border-emerald-700/60 bg-gradient-to-b from-emerald-800 via-emerald-700 to-green-700 p-4 text-white md:flex md:flex-col md:sticky md:top-0 md:h-screen">
-        <Link href="/dashboard" className="rounded-xl border border-emerald-400/40 bg-emerald-900/30 px-3 py-3 flex items-center gap-3">
-          <img src="/icons/icon.svg" alt="Green Cross" className="h-10 w-10 rounded object-contain" />
-          <div className="leading-tight">
-            <p className="text-[11px] uppercase tracking-[0.18em] text-emerald-100/80">Green Cross</p>
-            <p className="mt-1 text-lg font-semibold">Pharmacy POS</p>
-          </div>
+        <Link href="/dashboard" className="flex items-center justify-center px-2 py-2">
+          <img src="/icons/greencross-pill-logo.png" alt="Green Cross Drug Store" className="h-auto max-h-20 w-full object-contain" />
         </Link>
 
         <div className="mt-5">
           <DesktopSidebarLinks currentUser={currentUser} />
-          {currentUser && currentUser.role === 'Admin' && (
+          {canChangePriceMode && (
             <div className="mt-4">
-              <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-emerald-200">Price mode</label>
-              <PriceModeSelector />
+              <label htmlFor="desktop-price-mode" className="mb-1 block text-xs font-semibold uppercase tracking-wide text-emerald-200">Price mode</label>
+              <PriceModeSelector id="desktop-price-mode" />
             </div>
           )}
         </div>
@@ -166,32 +174,40 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
       <div className="min-w-0 flex-1">
         <header className="border-b border-emerald-100 bg-white/90 px-4 py-3 backdrop-blur md:hidden">
-          <Link href="/dashboard" className="text-sm font-semibold tracking-tight text-emerald-900">
-            GreenCross Pharmacy
+          <Link href="/dashboard" className="block w-44 max-w-[65vw]">
+            <img src="/icons/greencross-pill-logo.png" alt="Green Cross Drug Store" className="h-auto w-full object-contain" />
           </Link>
           <MobileTopLinks currentUser={currentUser} />
         </header>
 
         <main className="mx-auto w-full max-w-7xl px-3 py-4 sm:px-4 sm:py-5 md:px-5">
-          <div className="mb-4 flex items-center justify-between rounded-xl border border-emerald-100 bg-white px-4 py-3 shadow-sm md:hidden">
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-emerald-700">
-                Signed in as
-              </p>
-              <p className="text-sm font-semibold text-slate-900">
-                {currentUser ? `${currentUser.name} · ${currentUser.role}` : 'Loading...'}
-              </p>
+          <div className="mb-4 rounded-xl border border-emerald-100 bg-white px-4 py-3 shadow-sm md:hidden">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-emerald-700">
+                  Signed in as
+                </p>
+                <p className="text-sm font-semibold text-slate-900">
+                  {currentUser ? `${currentUser.name} · ${currentUser.role}` : 'Loading...'}
+                </p>
+              </div>
+              <button
+                onClick={() => {
+                  clearStoredUser()
+                  setCurrentUser(null)
+                  router.replace('/login')
+                }}
+                className="btn-danger"
+              >
+                Logout
+              </button>
             </div>
-            <button
-              onClick={() => {
-                clearStoredUser()
-                setCurrentUser(null)
-                router.replace('/login')
-              }}
-              className="btn-danger"
-            >
-              Logout
-            </button>
+            {canChangePriceMode && (
+              <div className="mt-3 border-t border-emerald-100 pt-3">
+                <label htmlFor="mobile-price-mode" className="mb-1 block text-xs font-semibold uppercase tracking-wide text-emerald-700">Price mode</label>
+                <PriceModeSelector id="mobile-price-mode" className="border-emerald-300 bg-white text-emerald-900" />
+              </div>
+            )}
           </div>
           {children}
         </main>

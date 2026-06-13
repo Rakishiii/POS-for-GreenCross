@@ -67,6 +67,29 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Promotion type must be percent, fixed, or bogo' }, { status: 400 })
     }
 
+    // Prevent assigning batches that are already targeted by another active promotion
+    if (batchIds.length > 0) {
+      const now = new Date()
+      const conflicts = await prisma.promotionTarget.findMany({
+        where: {
+          batch_id: { in: batchIds },
+          promotion: {
+            active: true,
+            AND: [
+              { OR: [{ start_date: null }, { start_date: { lte: now } }] },
+              { OR: [{ end_date: null }, { end_date: { gte: now } }] },
+            ],
+          },
+        },
+        include: { promotion: true },
+      })
+
+      if (conflicts.length > 0) {
+        const msgs = conflicts.map((c) => `Batch ${c.batch_id} is already targeted by promotion "${c.promotion.name}"`).join('; ')
+        return NextResponse.json({ error: `Some batches are already targeted by active promotions: ${msgs}` }, { status: 400 })
+      }
+    }
+
     const promotion = await prisma.promotion.create({
       data: {
         name: String(data.name).trim(),

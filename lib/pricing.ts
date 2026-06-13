@@ -1,5 +1,13 @@
 export type PriceMode = 'srp' | 'reseller' | 'wholesaler'
 
+function tierOrSrp(tierPrice: unknown, srp: unknown) {
+  const tier = Number(tierPrice)
+  if (Number.isFinite(tier) && tier > 0) return tier
+
+  const fallback = Number(srp)
+  return Number.isFinite(fallback) ? fallback : 0
+}
+
 export function getPriceByMode(medicine: any, mode?: PriceMode) {
   if (!mode && typeof window !== 'undefined') {
     // read fallback from localStorage
@@ -10,11 +18,11 @@ export function getPriceByMode(medicine: any, mode?: PriceMode) {
 
   switch (mode) {
     case 'reseller':
-      return medicine.reseller_price ?? medicine.selling_price ?? 0
+      return tierOrSrp(medicine.reseller_price, medicine.selling_price)
     case 'wholesaler':
-      return medicine.wholesaler_price ?? medicine.selling_price ?? 0
+      return tierOrSrp(medicine.wholesaler_price, medicine.selling_price)
     default:
-      return medicine.selling_price ?? 0
+      return tierOrSrp(medicine.selling_price, 0)
   }
 }
 

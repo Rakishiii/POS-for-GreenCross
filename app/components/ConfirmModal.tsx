@@ -1,5 +1,7 @@
 "use client"
 
+import { createPortal } from 'react-dom'
+
 type ConfirmModalProps = {
   open: boolean
   title: string
@@ -24,11 +26,12 @@ export default function ConfirmModal({
   onClose,
 }: ConfirmModalProps) {
   if (!open) return null
+  if (typeof document === 'undefined') return null
 
   const confirmClass = tone === 'danger' ? 'btn-danger' : 'btn-primary'
 
-  return (
-    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-4">
+  return createPortal(
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-[9999] flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/40" onClick={loading ? undefined : onClose} />
 
       <div className="relative z-10 w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
@@ -60,6 +63,7 @@ export default function ConfirmModal({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }

@@ -85,6 +85,16 @@ export default function PromotionsPage() {
     [nearExpiry, selectedBatchIds]
   )
 
+  const targetedActiveBatchIds = useMemo(() => {
+    const set = new Set<number>()
+    promotions.forEach((p) => {
+      if (p.active_now) {
+        p.targets.forEach((t) => set.add(t.batch_id))
+      }
+    })
+    return set
+  }, [promotions])
+
   const loadData = async () => {
     setLoading(true)
     setError('')
@@ -174,6 +184,7 @@ export default function PromotionsPage() {
     setError('')
 
     try {
+      const filteredBatchIds = selectedBatchIds.filter((id) => !targetedActiveBatchIds.has(id))
       const payload = {
         name: form.name,
         type: form.type,
@@ -185,7 +196,7 @@ export default function PromotionsPage() {
         start_date: form.start_date || null,
         end_date: form.end_date || null,
         active: form.active,
-        batch_ids: selectedBatchIds,
+        batch_ids: filteredBatchIds,
       }
 
       const response = await fetch('/api/promotions', {
@@ -343,7 +354,9 @@ export default function PromotionsPage() {
                 <p className="text-sm text-slate-500">No near-expiry batches found.</p>
               ) : (
                 <div className="space-y-2">
-                  {nearExpiry.map((batch) => {
+                  {nearExpiry
+                    .filter((batch) => !targetedActiveBatchIds.has(batch.id))
+                    .map((batch) => {
                     const checked = selectedBatchIds.includes(batch.id)
                     return (
                       <label
@@ -352,12 +365,12 @@ export default function PromotionsPage() {
                           checked ? 'border-emerald-400 bg-emerald-50' : 'border-slate-200 bg-white hover:bg-slate-50'
                         }`}
                       >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => toggleBatch(batch.id)}
-                          className="mt-1 h-4 w-4 accent-emerald-600"
-                        />
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleBatch(batch.id)}
+                            className="mt-1 h-4 w-4 accent-emerald-600"
+                          />
                         <div className="min-w-0 flex-1">
                           <p className="font-semibold text-slate-900">{batch.medicine.medicine_name}</p>
                           <p className="text-xs text-slate-500">
@@ -429,7 +442,7 @@ export default function PromotionsPage() {
                         type="button"
                         onClick={() => setPendingDeletePromotion(promotion)}
                         disabled={deletingPromotionId === promotion.id}
-                        className="rounded-md border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-60"
+                        className="btn-danger px-3 py-1.5 text-xs disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         {deletingPromotionId === promotion.id ? 'Deleting...' : 'Delete promotion'}
                       </button>
@@ -449,7 +462,7 @@ export default function PromotionsPage() {
                               type="button"
                               onClick={() => detachBatchFromPromotion(promotion.id, target.batch_id)}
                               disabled={detaching?.promotionId === promotion.id && detaching?.batchId === target.batch_id}
-                              className="rounded-md border border-red-200 bg-red-50 px-2.5 py-1 text-[11px] font-semibold text-red-700 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-60"
+                              className="btn-danger px-2.5 py-1 text-[11px] disabled:cursor-not-allowed disabled:opacity-60"
                             >
                               {detaching?.promotionId === promotion.id && detaching?.batchId === target.batch_id ? 'Removing...' : 'Remove batch'}
                             </button>
