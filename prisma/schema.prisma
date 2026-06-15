@@ -114,12 +114,20 @@ model Sale {
   pharmacist_name String      @default("Unknown")  // Keep for backward compatibility
   user_id         Int?        // Logged-in user who made the sale
   client_id       String?     @unique
+  status          String      @default("COMPLETED") // COMPLETED or VOIDED
+  void_reason     String?
+  voided_at       DateTime?
+  voided_by_user_id Int?
+  prescription_reference String?
+  prescription_patient   String?
+  prescription_doctor    String?
   
   items           SaleItem[]
   user            User?       @relation(fields: [user_id], references: [id])
 
   @@index([sale_date])
   @@index([user_id])
+  @@index([status])
 }
 
 model SaleItem {
@@ -131,6 +139,7 @@ model SaleItem {
   stock_quantity Int   @default(1) // Physical units consumed from inventory
   original_price Float  @default(0)
   discount_percent Int @default(0)
+  cost_price_at_sale Float @default(0)
   price       Float
   
   sale        Sale     @relation(fields: [sale_id], references: [id], onDelete: Cascade)
@@ -182,4 +191,39 @@ model PromotionTarget {
 
   @@index([promotion_id])
   @@index([batch_id])
+}
+
+model ShiftClose {
+  id              Int      @id @default(autoincrement())
+  opened_at       DateTime
+  closed_at       DateTime @default(now())
+  cashier_name    String?
+  user_id         Int?
+  cash_expected   Float    @default(0)
+  cash_counted    Float    @default(0)
+  cash_difference Float    @default(0)
+  non_cash_total  Float    @default(0)
+  total_sales     Float    @default(0)
+  total_discounts Float    @default(0)
+  voided_sales    Float    @default(0)
+  transaction_count Int    @default(0)
+  voided_count      Int    @default(0)
+  notes           String?
+  created_at      DateTime @default(now())
+
+  @@index([opened_at])
+  @@index([closed_at])
+  @@index([user_id])
+}
+
+model BackupRun {
+  id          Int       @id @default(autoincrement())
+  status      String
+  started_at  DateTime  @default(now())
+  finished_at DateTime?
+  backup_dir  String?
+  message     String?
+
+  @@index([started_at])
+  @@index([status])
 }

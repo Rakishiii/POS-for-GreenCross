@@ -33,27 +33,40 @@ export default function RootLayout({
               var host = window.location.hostname;
               if (host !== 'localhost' && host !== '127.0.0.1') return;
 
-              var flag = 'pharmacy-pos-bootstrap-cleaned';
+              var flag = 'pharmacy-pos-bootstrap-cleaned-v2';
               if (sessionStorage.getItem(flag)) return;
-              sessionStorage.setItem(flag, 'true');
+
+              var cleanupTasks = [];
 
               if ('serviceWorker' in navigator) {
-                navigator.serviceWorker.getRegistrations().then(function (registrations) {
-                  registrations.forEach(function (registration) {
-                    registration.unregister();
-                  });
-                });
+                cleanupTasks.push(
+                  navigator.serviceWorker.getRegistrations().then(function (registrations) {
+                    return Promise.all(registrations.map(function (registration) {
+                      return registration.unregister();
+                    }));
+                  })
+                );
               }
 
               if ('caches' in window) {
-                caches.keys().then(function (cacheNames) {
-                  cacheNames.forEach(function (cacheName) {
-                    caches.delete(cacheName);
-                  });
-                });
+                cleanupTasks.push(
+                  caches.keys().then(function (cacheNames) {
+                    return Promise.all(cacheNames.map(function (cacheName) {
+                      return caches.delete(cacheName);
+                    }));
+                  })
+                );
               }
 
-              window.location.reload();
+              Promise.all(cleanupTasks)
+                .then(function () {
+                  sessionStorage.setItem(flag, 'true');
+                  window.location.reload();
+                })
+                .catch(function (error) {
+                  sessionStorage.setItem(flag, 'true');
+                  console.error('Failed to clear stale localhost caches:', error);
+                });
             } catch (error) {
               console.error('Failed to clear stale localhost caches:', error);
             }

@@ -89,6 +89,8 @@ async function getItemPromoSummary(item: SaleItemWithMedicine): Promise<ItemProm
 
 export default async function ReceiptPage({ params }: { params: { id: string } }) {
   const sale = await getSale(parseInt(params.id))
+  const saleStatus = (sale as any).status ?? 'COMPLETED'
+  const isVoided = saleStatus === 'VOIDED'
   const formatCurrency = (value: number) =>
     new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(value)
 
@@ -132,12 +134,20 @@ export default async function ReceiptPage({ params }: { params: { id: string } }
         >
           <div className="mb-3 border-b border-dashed pb-2 text-center">
             <div className="text-sm font-bold">GreenCross Pharmacy</div>
+            {isVoided && (
+              <div className="mt-1 text-xs font-bold text-red-700">VOIDED RECEIPT</div>
+            )}
             <div className="mt-1 text-xs">
               {new Date(sale.sale_date).toLocaleDateString('en-PH')}
             </div>
             <div className="text-xs">
               {new Date(sale.sale_date).toLocaleTimeString('en-PH')}
             </div>
+            {isVoided && (sale as any).void_reason && (
+              <div className="mt-1 text-[10px] text-red-700">
+                Reason: {(sale as any).void_reason}
+              </div>
+            )}
           </div>
 
           <div className="mb-2 border-b border-dashed pb-2">
@@ -193,6 +203,18 @@ export default async function ReceiptPage({ params }: { params: { id: string } }
               <div>
                 <div className="text-slate-600">Customer</div>
                 <div className="font-semibold">{sale.customer_name}</div>
+              </div>
+            )}
+            {(sale as any).prescription_reference && (
+              <div>
+                <div className="text-slate-600">Prescription</div>
+                <div className="font-semibold">{(sale as any).prescription_reference}</div>
+                {(sale as any).prescription_patient && (
+                  <div className="text-[10px] text-slate-600">Patient: {(sale as any).prescription_patient}</div>
+                )}
+                {(sale as any).prescription_doctor && (
+                  <div className="text-[10px] text-slate-600">Doctor: {(sale as any).prescription_doctor}</div>
+                )}
               </div>
             )}
             <div>

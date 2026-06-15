@@ -1,8 +1,8 @@
  'use client'
 
 import { useEffect, useState } from 'react'
+import { buildActorHeaders } from '@/lib/client-auth'
 import { getStoredUser, type SessionUser } from '@/lib/session'
-import ConfirmModal from '@/app/components/ConfirmModal'
 
 interface SaleItem {
   id: string | number
@@ -22,6 +22,12 @@ interface Sale {
   customerName?: string | null
   pharmacistName: string
   createdAt: string
+  status?: string
+  voidReason?: string | null
+  voidedAt?: string | null
+  prescriptionReference?: string | null
+  prescriptionPatient?: string | null
+  prescriptionDoctor?: string | null
   items: SaleItem[]
 }
 
@@ -31,8 +37,10 @@ export default function SalesPage() {
   const [currentUser, setCurrentUser] = useState<SessionUser | null>(null)
   const [editingId, setEditingId] = useState<string | number | null>(null)
   const [editedQuantities, setEditedQuantities] = useState<Record<string, number>>({})
-  const [deletingSale, setDeletingSale] = useState<Sale | null>(null)
-  const [deleteLoading, setDeleteLoading] = useState(false)
+  const [voidingSale, setVoidingSale] = useState<Sale | null>(null)
+  const [voidReason, setVoidReason] = useState('')
+  const [voidError, setVoidError] = useState('')
+  const [voidLoading, setVoidLoading] = useState(false)
 
   useEffect(() => {
     setCurrentUser(getStoredUser())
@@ -55,16 +63,7 @@ export default function SalesPage() {
 
   const canManage = ['Manager', 'Admin'].includes(currentUser?.role || '')
 
-  const buildAuditHeaders = (): Record<string, string> => {
-    if (!currentUser) return {}
-
-    return {
-      'x-actor-name': currentUser.name,
-      'x-actor-role': currentUser.role,
-    }
-  }
-
-  async function deleteSale(id: string | number) {
+  async function voidSale(id: string | number) {
     if (!canManage) {
       alert('Manager or Admin access required')
       return
@@ -76,29 +75,48 @@ export default function SalesPage() {
       return
     }
 
-    setDeletingSale(sale)
+    if (sale.status === 'VOIDED') {
+      alert('This sale is already voided')
+      return
+    }
+
+    setVoidingSale(sale)
+    setVoidReason('')
+    setVoidError('')
   }
 
-  async function confirmDeleteSale() {
-    if (!deletingSale) return
+  async function confirmVoidSale() {
+    if (!voidingSale) return
 
-    setDeleteLoading(true)
+    if (voidReason.trim().length < 3) {
+      setVoidError('Please enter a reason for voiding this sale.')
+      return
+    }
+
+    setVoidError('')
+    setVoidLoading(true)
     try {
-      const response = await fetch(`/api/sales/${deletingSale.id}`, {
+      const response = await fetch(`/api/sales/${voidingSale.id}`, {
         method: 'DELETE',
-        headers: buildAuditHeaders(),
+        headers: {
+          'Content-Type': 'application/json',
+          ...buildActorHeaders(),
+        },
+        body: JSON.stringify({ reason: voidReason.trim() }),
       })
       if (response.ok) {
-        setSales(sales.filter((sale) => sale.id !== deletingSale.id))
-        setDeletingSale(null)
+        await fetchSales()
+        setVoidingSale(null)
+        setVoidReason('')
       } else {
         const errorData = await response.json().catch(() => ({}))
-        alert(errorData.error || 'Failed to delete sale')
+        setVoidError(errorData.error || 'Failed to void sale')
       }
     } catch (error) {
-      console.error('Error deleting sale:', error)
+      console.error('Error voiding sale:', error)
+      setVoidError('Failed to void sale. Please try again.')
     } finally {
-      setDeleteLoading(false)
+      setVoidLoading(false)
     }
   }
 
@@ -113,7 +131,7 @@ export default function SalesPage() {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          ...buildAuditHeaders(),
+          ...buildActorHeaders(),
         },
         body: JSON.stringify({ quantities: editedQuantities }),
       })
@@ -147,7 +165,7 @@ export default function SalesPage() {
             Read Only
           </p>
           <p className="mt-1 text-sm font-medium text-slate-700">
-            Sign in as Manager or Admin to edit and delete sales.
+            Sign in as Manager or Admin to edit or void sales.
           </p>
         </div>
       ) : (
@@ -160,25 +178,38 @@ export default function SalesPage() {
         <div className="card p-8 text-center text-sm text-slate-500">No sales yet.</div>
       ) : (
         <div className="space-y-3">
-          {sales.map((sale) => (
-            <div key={sale.id} className="card p-4">
+          {sales.map((sale) => {
+            const isVoided = sale.status === 'VOIDED'
+
+            return (
+            <div key={sale.id} className={`card p-4 ${isVoided ? 'border-red-200 bg-red-50/40' : ''}`}>
               <div className="mb-3 flex flex-col gap-2 border-b border-slate-200 pb-3 sm:flex-row sm:items-start sm:justify-between">
                 <div>
-                  <p className="text-xs text-slate-500">
-                    {new Date(sale.createdAt).toLocaleDateString('en-PH', {
-                      year: 'numeric',
-                      month: 'long',
-                      day: 'numeric',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                  </p>
-                  <p className="mt-1 text-lg font-semibold text-emerald-700">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-xs text-slate-500">
+                      {new Date(sale.createdAt).toLocaleDateString('en-PH', {
+                        year: 'numeric',
+                        month: 'long',
+                        day: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </p>
+                    {isVoided && (
+                      <span className="rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-semibold text-white">
+                        VOIDED
+                      </span>
+                    )}
+                  </div>
+                  <p className={`mt-1 text-lg font-semibold ${isVoided ? 'text-red-700 line-through' : 'text-emerald-700'}`}>
                     {formatCurrency(sale.finalAmount)}
                   </p>
+                  {isVoided && sale.voidReason && (
+                    <p className="mt-1 text-xs font-medium text-red-700">Reason: {sale.voidReason}</p>
+                  )}
                 </div>
 
-                {canManage && (
+                {canManage && !isVoided && (
                   <div className="flex gap-2">
                     <button
                       onClick={() => {
@@ -198,11 +229,11 @@ export default function SalesPage() {
                       {editingId === sale.id ? 'Save' : 'Edit'}
                     </button>
                     <button
-                      onClick={() => deleteSale(sale.id)}
+                      onClick={() => voidSale(sale.id)}
                       disabled={editingId === sale.id}
                       className="btn-danger disabled:cursor-not-allowed disabled:opacity-60"
                     >
-                      Delete
+                      Void
                     </button>
                   </div>
                 )}
@@ -268,6 +299,12 @@ export default function SalesPage() {
                 <span>Payment: {sale.paymentMethod}</span>
                 {sale.customerName && <span>Customer: {sale.customerName}</span>}
                 <span>Pharmacist: {sale.pharmacistName}</span>
+                {sale.prescriptionReference && (
+                  <span className="font-medium text-blue-700">
+                    Rx: {sale.prescriptionReference}
+                    {sale.prescriptionPatient ? ` (${sale.prescriptionPatient})` : ''}
+                  </span>
+                )}
                 {sale.discountAmount > 0 && (
                   <span className="font-medium text-emerald-700">
                     Global discount: {formatCurrency(sale.discountAmount)}
@@ -280,25 +317,86 @@ export default function SalesPage() {
                 )}
               </div>
             </div>
-          ))}
+            )
+          })}
         </div>
       )}
 
-      <ConfirmModal
-        open={!!deletingSale}
-        title="Delete Sale"
-        message={
-          deletingSale
-            ? `Delete sale ${formatCurrency(deletingSale.finalAmount)}? This will restore the sold quantities back into inventory.`
-            : ''
-        }
-        confirmLabel="Delete sale"
-        cancelLabel="Keep sale"
-        tone="danger"
-        loading={deleteLoading}
-        onConfirm={confirmDeleteSale}
-        onClose={() => setDeletingSale(null)}
-      />
+      {voidingSale && (
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-[9999] flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/40"
+            onClick={
+              voidLoading
+                ? undefined
+                : () => {
+                    setVoidingSale(null)
+                    setVoidError('')
+                  }
+            }
+          />
+          <div className="relative z-10 w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-red-700">Void Sale</p>
+                <h3 className="mt-1 text-lg font-semibold text-slate-900">
+                  Void {formatCurrency(voidingSale.finalAmount)} sale?
+                </h3>
+              </div>
+              <button
+                onClick={() => {
+                  setVoidingSale(null)
+                  setVoidError('')
+                }}
+                disabled={voidLoading}
+                className="rounded-md bg-slate-100 px-2 py-1 text-sm font-semibold text-slate-700 hover:bg-slate-200 disabled:opacity-60"
+                aria-label="Close"
+              >
+                x
+              </button>
+            </div>
+
+            <p className="mt-4 text-sm leading-6 text-slate-700">
+              The sale will remain in history as VOIDED and the sold stock will be restored.
+            </p>
+            {voidError && (
+              <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-medium text-red-700">
+                {voidError}
+              </div>
+            )}
+            <label className="mt-4 block text-sm font-semibold text-slate-800">
+              Reason
+              <textarea
+                value={voidReason}
+                onChange={(event) => {
+                  setVoidReason(event.target.value)
+                  if (voidError) setVoidError('')
+                }}
+                rows={3}
+                className={`input-field mt-1 ${voidError ? 'border-red-300 focus:border-red-500 focus:ring-red-500/30' : ''}`}
+                placeholder="Example: wrong quantity, duplicate receipt, customer cancelled"
+                disabled={voidLoading}
+              />
+            </label>
+
+            <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                onClick={() => {
+                  setVoidingSale(null)
+                  setVoidError('')
+                }}
+                disabled={voidLoading}
+                className="btn-secondary"
+              >
+                Keep sale
+              </button>
+              <button onClick={confirmVoidSale} disabled={voidLoading} className="btn-danger">
+                {voidLoading ? 'Voiding...' : 'Void sale'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

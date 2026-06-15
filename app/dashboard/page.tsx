@@ -17,6 +17,7 @@ async function getDashboardData() {
   const [salesToday, salesWeek, salesMonth, nearExpiryBatches, activeMedicines] = await Promise.all([
     prisma.sale.aggregate({
       where: {
+        status: { not: 'VOIDED' },
         sale_date: {
           gte: startOfToday,
         },
@@ -28,6 +29,7 @@ async function getDashboardData() {
     }),
     prisma.sale.aggregate({
       where: {
+        status: { not: 'VOIDED' },
         sale_date: {
           gte: startOfWeek,
         },
@@ -38,6 +40,7 @@ async function getDashboardData() {
     }),
     prisma.sale.aggregate({
       where: {
+        status: { not: 'VOIDED' },
         sale_date: {
           gte: startOfMonth,
         },

@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/prisma'
 import { NextRequest, NextResponse } from 'next/server'
 import { MAX_STOCK_QUANTITY, parseIntegerInRange } from '@/lib/validation'
+import { requireMinimumRole } from '@/lib/server-auth'
 
 export async function GET() {
   try {
@@ -38,6 +39,9 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
+    const access = requireMinimumRole(request, 'Pharmacist')
+    if (access.response) return access.response
+
     const data = await request.json()
     const quantityReceived = parseIntegerInRange(data.quantity_received, 'Quantity received', { min: 1 })
     if ('error' in quantityReceived) {

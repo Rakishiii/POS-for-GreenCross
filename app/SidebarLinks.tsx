@@ -11,8 +11,10 @@ const navItems = [
   { href: '/promotions', label: 'Promotions', adminOnly: true },
   { href: '/suppliers', label: 'Suppliers', adminOnly: true },
   { href: '/sales', label: 'Sales' },
+  { href: '/shift-close', label: 'Shift Close' },
   { href: '/audit', label: 'Audit' },
   { href: '/accounts', label: 'Accounts', adminOnly: true },
+  { href: '/backups', label: 'Backups', adminOnly: true },
 ]
 
 function isActive(pathname: string, href: string) {

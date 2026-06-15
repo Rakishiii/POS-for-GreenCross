@@ -27,6 +27,7 @@ type Medicine = {
   wholesaler_price?: number | null
   reseller_price?: number | null
   quantity_in_stock: number
+  requires_prescription: boolean
   batches?: Array<{
     id: number
     batch_number?: string
@@ -103,10 +104,14 @@ export default function POSPage() {
   const [promotionsMap, setPromotionsMap] = useState<Record<number, AppliedPromotion | null>>({})
   const [priceMode] = usePriceMode()
   const [customerName, setCustomerName] = useState('')
+  const [prescriptionReference, setPrescriptionReference] = useState('')
+  const [prescriptionPatient, setPrescriptionPatient] = useState('')
+  const [prescriptionDoctor, setPrescriptionDoctor] = useState('')
   const [selectedBatchByMedicineId, setSelectedBatchByMedicineId] = useState<Record<number, string>>({})
 
   const requiresCustomerName = priceMode !== 'srp'
   const canSelectBatch = ['Admin', 'Manager'].includes(currentUser?.role || '')
+  const hasPrescriptionItems = cart.some((item) => item.requires_prescription)
 
   const loadPromotions = useCallback(async () => {
     try {
@@ -316,7 +321,7 @@ export default function POSPage() {
       .reduce((sum, batch) => sum + batch.quantity_remaining, 0)
 
     return {
-      regularStock: promotion ? regularStock : medicine.quantity_in_stock,
+      regularStock,
       promoStock,
       promoBatchId,
       regularBatches,
@@ -403,6 +408,9 @@ export default function POSPage() {
     setAlerts([])
     setDiscountType('none')
     setCustomDiscount(0)
+    setPrescriptionReference('')
+    setPrescriptionPatient('')
+    setPrescriptionDoctor('')
   }, [])
 
   const queueSaleForLater = useCallback(
@@ -435,6 +443,13 @@ export default function POSPage() {
     if (requiresCustomerName && !customerName.trim()) {
       setModalTitle('Customer name required')
       setModalMessage('Please enter the reseller or wholesaler customer name before completing this sale.')
+      setIsProcessing(false)
+      return
+    }
+
+    if (hasPrescriptionItems && (!prescriptionReference.trim() || !prescriptionPatient.trim())) {
+      setModalTitle('Prescription details required')
+      setModalMessage('Please enter the prescription number/reference and patient name before completing this sale.')
       setIsProcessing(false)
       return
     }
@@ -472,6 +487,9 @@ export default function POSPage() {
       final_amount: finalTotal,
       payment_method: paymentMethod,
       customer_name: requiresCustomerName ? customerName.trim() : null,
+      prescription_reference: hasPrescriptionItems ? prescriptionReference.trim() : null,
+      prescription_patient: hasPrescriptionItems ? prescriptionPatient.trim() : null,
+      prescription_doctor: hasPrescriptionItems && prescriptionDoctor.trim() ? prescriptionDoctor.trim() : null,
       pharmacist_name: currentUser.name,
       user_id: currentUser.id,
       items: saleItems,
@@ -811,6 +829,43 @@ export default function POSPage() {
                   className="input-field"
                 />
                 <p className="mt-1 text-xs text-slate-500">Required for reseller and wholesaler sales.</p>
+              </div>
+            )}
+            {hasPrescriptionItems && (
+              <div className="mt-3 rounded-lg border border-blue-200 bg-blue-50/60 p-3">
+                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-blue-700">
+                  Prescription
+                </p>
+                <label className="mt-2 block text-sm font-medium text-slate-700">
+                  Prescription No. / Reference *
+                  <input
+                    type="text"
+                    value={prescriptionReference}
+                    onChange={(e) => setPrescriptionReference(e.target.value)}
+                    placeholder="Rx number or reference"
+                    className="input-field mt-1"
+                  />
+                </label>
+                <label className="mt-2 block text-sm font-medium text-slate-700">
+                  Patient Name *
+                  <input
+                    type="text"
+                    value={prescriptionPatient}
+                    onChange={(e) => setPrescriptionPatient(e.target.value)}
+                    placeholder="Patient or customer name"
+                    className="input-field mt-1"
+                  />
+                </label>
+                <label className="mt-2 block text-sm font-medium text-slate-700">
+                  Doctor / License
+                  <input
+                    type="text"
+                    value={prescriptionDoctor}
+                    onChange={(e) => setPrescriptionDoctor(e.target.value)}
+                    placeholder="Optional"
+                    className="input-field mt-1"
+                  />
+                </label>
               </div>
             )}
             <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} className="input-field mt-3">

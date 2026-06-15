@@ -2,12 +2,16 @@ import { prisma } from '@/lib/prisma'
 import { NextRequest, NextResponse } from 'next/server'
 import { parseIntegerInRange } from '@/lib/validation'
 import { getAuditActorLabel } from '@/lib/audit'
+import { requireMinimumRole } from '@/lib/server-auth'
 
 export async function PUT(
   request: NextRequest,
   { params }: { params: { id: string } }
 ) {
   try {
+    const access = requireMinimumRole(request, 'Pharmacist')
+    if (access.response) return access.response
+
     const data = await request.json()
     const id = parseInt(params.id)
     const actorLabel = getAuditActorLabel(request)
@@ -174,6 +178,9 @@ export async function DELETE(
   { params }: { params: { id: string } }
 ) {
   try {
+    const access = requireMinimumRole(request, 'Pharmacist')
+    if (access.response) return access.response
+
     const id = parseInt(params.id)
     const actorLabel = getAuditActorLabel(request)
 

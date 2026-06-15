@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { getStoredUser, type SessionUser } from '@/lib/session'
+import { buildActorHeaders } from '@/lib/client-auth'
 import ConfirmModal from '@/app/components/ConfirmModal'
 
 interface AuditLog {
@@ -17,10 +18,12 @@ interface AuditLog {
 export default function AuditLogPage() {
   const [logs, setLogs] = useState<AuditLog[]>([])
   const [loading, setLoading] = useState(true)
-  const [filter, setFilter] = useState<'ALL' | 'EDIT' | 'DELETE'>('ALL')
+  const [filter, setFilter] = useState<'ALL' | 'EDIT' | 'DELETE' | 'VOID'>('ALL')
   const [currentUser, setCurrentUser] = useState<SessionUser | null>(null)
   const [pendingDeleteLog, setPendingDeleteLog] = useState<AuditLog | null>(null)
   const [deleteLoading, setDeleteLoading] = useState(false)
+  const [message, setMessage] = useState('')
+  const [messageTone, setMessageTone] = useState<'success' | 'error'>('success')
 
   useEffect(() => {
     setCurrentUser(getStoredUser())
@@ -29,11 +32,13 @@ export default function AuditLogPage() {
 
   async function fetchLogs() {
     try {
-      const response = await fetch('/api/audit-logs')
+      const response = await fetch('/api/audit-logs', { cache: 'no-store' })
       const data = await response.json()
-      setLogs(data)
+      setLogs(Array.isArray(data) ? data : [])
     } catch (error) {
       console.error('Error fetching logs:', error)
+      setMessageTone('error')
+      setMessage('Failed to refresh audit logs.')
     } finally {
       setLoading(false)
     }
@@ -43,35 +48,56 @@ export default function AuditLogPage() {
 
   async function deleteLog(id: number) {
     if (!canManage) {
-      alert('Manager or Admin access required')
+      setMessageTone('error')
+      setMessage('Manager or Admin access required.')
       return
     }
 
     const log = logs.find((entry) => entry.id === id)
     if (!log) {
-      alert('Audit log not found')
+      setLogs((current) => current.filter((entry) => entry.id !== id))
+      setMessageTone('error')
+      setMessage('That audit log is no longer available. The list was refreshed.')
+      await fetchLogs()
       return
     }
 
+    setMessage('')
     setPendingDeleteLog(log)
   }
 
   async function confirmDeleteLog() {
     if (!pendingDeleteLog) return
 
+    const logId = pendingDeleteLog.id
     setDeleteLoading(true)
 
     try {
-      const response = await fetch(`/api/audit-logs/${pendingDeleteLog.id}`, { method: 'DELETE' })
+      const response = await fetch(`/api/audit-logs/${logId}`, {
+        method: 'DELETE',
+        headers: buildActorHeaders(),
+      })
       if (response.ok) {
+        setLogs((current) => current.filter((entry) => entry.id !== logId))
+        setMessageTone('success')
+        setMessage('Audit log deleted and rollback applied when applicable.')
         await fetchLogs()
       } else {
         const data = await response.json().catch(() => ({}))
-        alert(data.error || 'Failed to delete log')
+        if (response.status === 404) {
+          setLogs((current) => current.filter((entry) => entry.id !== logId))
+          setMessageTone('success')
+          setMessage('That audit log was already deleted. The list has been refreshed.')
+          await fetchLogs()
+        } else {
+          setMessageTone('error')
+          setMessage(data.error || 'Failed to delete log')
+        }
       }
     } catch (error) {
       console.error('Error deleting log:', error)
-      alert('Failed to delete log')
+      setMessageTone('error')
+      setMessage('Failed to delete log.')
     } finally {
       setDeleteLoading(false)
       setPendingDeleteLog(null)
@@ -140,6 +166,16 @@ export default function AuditLogPage() {
     }
   }
 
+  function getDeleteMessage(log: AuditLog | null) {
+    if (!log) return ''
+
+    if (log.action === 'SHIFT_CLOSE') {
+      return `Delete shift close audit log for ${log.medicine_name}? This removes the audit entry only. The saved shift close record stays in Shift Close history.`
+    }
+
+    return `Delete ${log.action.toLowerCase()} log for ${log.medicine_name}? This will restore the previous values before removing the log.`
+  }
+
   if (loading) return <div className="py-8 text-center text-sm text-slate-500">Loading logs...</div>
 
   return (
@@ -161,6 +197,18 @@ export default function AuditLogPage() {
       ) : (
         <div className="card mb-4 border-emerald-200 bg-emerald-50/60 p-3">
           <p className="text-sm font-semibold text-emerald-900">Manager/Admin mode enabled</p>
+        </div>
+      )}
+
+      {message && (
+        <div
+          className={`mb-4 rounded-lg border px-4 py-3 text-sm font-medium ${
+            messageTone === 'success'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+              : 'border-red-200 bg-red-50 text-red-700'
+          }`}
+        >
+          {message}
         </div>
       )}
 
@@ -189,6 +237,14 @@ export default function AuditLogPage() {
         >
           Deletions ({logs.filter((log) => log.action === 'DELETE').length})
         </button>
+        <button
+          onClick={() => setFilter('VOID')}
+          className={`rounded-md px-3 py-1.5 text-sm font-medium ${
+            filter === 'VOID' ? 'bg-red-700 text-white' : 'bg-slate-100 text-slate-700'
+          }`}
+        >
+          Voids ({logs.filter((log) => log.action === 'VOID').length})
+        </button>
       </div>
 
       {filteredLogs.length === 0 ? (
@@ -202,7 +258,9 @@ export default function AuditLogPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <span
                       className={`rounded-md px-2 py-0.5 text-xs font-semibold ${
-                        log.action === 'DELETE' ? 'bg-red-100 text-red-700' : 'bg-blue-100 text-blue-700'
+                        log.action === 'DELETE' || log.action === 'VOID'
+                          ? 'bg-red-100 text-red-700'
+                          : 'bg-blue-100 text-blue-700'
                       }`}
                     >
                       {log.action}
@@ -218,7 +276,7 @@ export default function AuditLogPage() {
                     <div>{new Date(log.timestamp).toLocaleDateString('en-PH')}</div>
                     <div>{new Date(log.timestamp).toLocaleTimeString('en-PH')}</div>
                   </div>
-                  {canManage && (
+                  {canManage && log.action !== 'VOID' && (
                     <button onClick={() => deleteLog(log.id)} className="btn-danger">
                       Delete
                     </button>
@@ -233,11 +291,7 @@ export default function AuditLogPage() {
       <ConfirmModal
         open={!!pendingDeleteLog}
         title="Delete Audit Log"
-        message={
-          pendingDeleteLog
-            ? `Delete ${pendingDeleteLog.action.toLowerCase()} log for ${pendingDeleteLog.medicine_name}? This will restore the previous values before removing the log.`
-            : ''
-        }
+        message={getDeleteMessage(pendingDeleteLog)}
         confirmLabel="Delete log"
         cancelLabel="Keep log"
         tone="danger"

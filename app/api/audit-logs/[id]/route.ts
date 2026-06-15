@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { NextRequest, NextResponse } from 'next/server'
+import { requireManager } from '@/lib/server-auth'
 
 type AuditChangeEntry = {
   old: unknown
@@ -235,6 +236,9 @@ export async function DELETE(
   { params }: { params: { id: string } }
 ) {
   try {
+    const access = requireManager(request)
+    if (access.response) return access.response
+
     const { id } = params
     const logId = parseInt(id)
 
@@ -246,6 +250,13 @@ export async function DELETE(
 
     if (!log) {
       return NextResponse.json({ error: 'Audit log not found' }, { status: 404 })
+    }
+
+    if (log.action === 'VOID') {
+      return NextResponse.json(
+        { error: 'Void audit logs cannot be deleted.' },
+        { status: 400 }
+      )
     }
 
     await prisma.$transaction(async (tx) => {

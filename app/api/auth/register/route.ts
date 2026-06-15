@@ -2,6 +2,9 @@ import { prisma } from '@/lib/prisma'
 import { hashPassword } from '@/lib/auth'
 import { NextRequest, NextResponse } from 'next/server'
 import { isValidEmail, isValidPassword, sanitizeString } from '@/lib/validation'
+import { requireAdmin } from '@/lib/server-auth'
+
+const VALID_ROLES = new Set(['Cashier', 'Pharmacist', 'Manager', 'Admin'])
 
 export async function POST(request: NextRequest) {
   try {
@@ -9,7 +12,8 @@ export async function POST(request: NextRequest) {
     const name = sanitizeString(body.name)
     const email = sanitizeString(body.email).toLowerCase()
     const password = typeof body.password === 'string' ? body.password : ''
-    const role = sanitizeString(body.role) || 'Cashier'
+    const requestedRole = sanitizeString(body.role) || 'Cashier'
+    const role = VALID_ROLES.has(requestedRole) ? requestedRole : 'Cashier'
 
     if (!name || !email || !password) {
       return NextResponse.json({ error: 'Name, email, and password are required' }, { status: 400 })
@@ -17,6 +21,12 @@ export async function POST(request: NextRequest) {
 
     if (!isValidEmail(email) || !isValidPassword(password)) {
       return NextResponse.json({ error: 'Invalid email or password format' }, { status: 400 })
+    }
+
+    const userCount = await prisma.user.count()
+    if (userCount > 0) {
+      const access = requireAdmin(request)
+      if (access.response) return access.response
     }
 
     const existingUser = await prisma.user.findUnique({ where: { email } })

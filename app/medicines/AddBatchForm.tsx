@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import ErrorModal from '@/app/components/ErrorModal'
+import { buildActorHeaders } from '@/lib/client-auth'
 import { getPriceByMode, usePriceMode } from '@/lib/pricing'
 import { MAX_STOCK_QUANTITY } from '@/lib/validation'
 
@@ -205,7 +206,10 @@ export default function AddBatchForm() {
 
       const res = await fetch('/api/batches', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...buildActorHeaders(),
+        },
         body: JSON.stringify(batchPayload),
       })
 

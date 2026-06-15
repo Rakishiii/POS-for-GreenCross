@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { buildActorHeaders } from '@/lib/client-auth'
 import { getStoredUser } from '@/lib/session'
 import Link from 'next/link'
 
@@ -36,7 +37,9 @@ export default function AccountsPage() {
 
   const fetchUsers = async () => {
     try {
-      const response = await fetch('/api/auth/users')
+      const response = await fetch('/api/auth/users', {
+        headers: buildActorHeaders(),
+      })
       if (!response.ok) throw new Error('Failed to fetch users')
       const data = await response.json()
       setUsers(data)
@@ -51,9 +54,13 @@ export default function AccountsPage() {
     try {
       const response = await fetch(`/api/auth/users/${userId}`, {
         method: 'DELETE',
+        headers: buildActorHeaders(),
       })
-      if (!response.ok) throw new Error('Failed to delete user')
-      setUsers(users.filter(u => u.id !== userId))
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}))
+        throw new Error(data.error || 'Failed to deactivate user')
+      }
+      setUsers(users.map(u => u.id === userId ? { ...u, is_active: false } : u))
       setShowDeleteConfirm(null)
     } catch (err: any) {
       setError(err.message)
@@ -137,7 +144,7 @@ export default function AccountsPage() {
                         className="bg-red-600 hover:bg-red-700 text-white px-3 py-1 rounded text-sm"
                         disabled={user.id === currentUser?.id}
                       >
-                        Delete
+                        Deactivate
                       </button>
                     </td>
                   </tr>
@@ -180,7 +187,7 @@ export default function AccountsPage() {
                   className="w-full bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded font-semibold"
                   disabled={user.id === currentUser?.id}
                 >
-                  Delete Account
+                  Deactivate Account
                 </button>
               </div>
             ))}
@@ -192,9 +199,9 @@ export default function AccountsPage() {
       {showDeleteConfirm !== null && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
           <div className="bg-white rounded-lg p-6 max-w-sm">
-            <h2 className="text-xl font-bold mb-4">Confirm Delete</h2>
+            <h2 className="text-xl font-bold mb-4">Deactivate Account</h2>
             <p className="text-gray-600 mb-6">
-              Are you sure you want to delete this account? This action cannot be undone.
+              This account will be marked inactive and kept for sales history.
             </p>
             <div className="flex gap-3">
               <button
@@ -207,7 +214,7 @@ export default function AccountsPage() {
                 onClick={() => handleDelete(showDeleteConfirm)}
                 className="flex-1 bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded"
               >
-                Delete
+                Deactivate
               </button>
             </div>
           </div>

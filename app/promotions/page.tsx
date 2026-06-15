@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { buildActorHeaders } from '@/lib/client-auth'
 import { getStoredUser } from '@/lib/session'
 import ErrorModal from '@/app/components/ErrorModal'
 import ConfirmModal from '@/app/components/ConfirmModal'
@@ -141,7 +142,10 @@ export default function PromotionsPage() {
     try {
       const response = await fetch(`/api/promotions/${promotionId}/detach-batches`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...buildActorHeaders(),
+        },
         body: JSON.stringify({ batch_ids: [batchId] }),
       })
 
@@ -163,7 +167,10 @@ export default function PromotionsPage() {
     setDeletingPromotionId(promotionId)
     setError('')
     try {
-      const response = await fetch(`/api/promotions/${promotionId}`, { method: 'DELETE' })
+      const response = await fetch(`/api/promotions/${promotionId}`, {
+        method: 'DELETE',
+        headers: buildActorHeaders(),
+      })
       if (!response.ok) {
         const data = await response.json().catch(() => ({}))
         throw new Error(data.error || 'Failed to delete promotion')
@@ -201,7 +208,10 @@ export default function PromotionsPage() {
 
       const response = await fetch('/api/promotions', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...buildActorHeaders(),
+        },
         body: JSON.stringify(payload),
       })
 

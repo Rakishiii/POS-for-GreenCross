@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import ConfirmModal from '@/app/components/ConfirmModal'
-import { getStoredUser } from '@/lib/session'
+import { buildActorHeaders } from '@/lib/client-auth'
 
 export default function DeleteButton({
   id,
@@ -25,15 +25,9 @@ export default function DeleteButton({
   async function confirmDelete() {
     setDeleteLoading(true)
     try {
-      const user = getStoredUser()
       const res = await fetch(`/api/medicines/${id}`, {
         method: 'DELETE',
-        headers: user
-          ? {
-              'x-actor-name': user.name,
-              'x-actor-role': user.role,
-            }
-          : undefined,
+        headers: buildActorHeaders(),
       })
 
       if (res.ok) {

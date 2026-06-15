@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { buildActorHeaders } from '@/lib/client-auth'
 import { getStoredUser } from '@/lib/session'
 import BatchEditModal from '@/app/components/BatchEditModal'
 import { getPriceByMode, usePriceMode } from '@/lib/pricing'
@@ -169,6 +170,7 @@ export default function SuppliersPage() {
     try {
       const res = await fetch(`/api/batches/${deletingBatch.id}`, {
         method: 'DELETE',
+        headers: buildActorHeaders(),
       })
 
       if (!res.ok) {
@@ -192,6 +194,7 @@ export default function SuppliersPage() {
     try {
       const res = await fetch(`/api/suppliers/${deletingSupplier.id}`, {
         method: 'DELETE',
+        headers: buildActorHeaders(),
       })
 
       if (!res.ok) {

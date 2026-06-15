@@ -2,6 +2,7 @@ import { prisma } from '@/lib/prisma'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuditActorLabel } from '@/lib/audit'
 import { MAX_STOCK_QUANTITY, parseIntegerInRange } from '@/lib/validation'
+import { requireMinimumRole } from '@/lib/server-auth'
 
 function parseBatchId(rawId: string) {
   const batchId = parseInt(rawId, 10)
@@ -93,6 +94,9 @@ export async function PUT(
   { params }: { params: { id: string } }
 ) {
   try {
+    const access = requireMinimumRole(request, 'Pharmacist')
+    if (access.response) return access.response
+
     const batchId = parseBatchId(params.id)
     if (!batchId) {
       return NextResponse.json({ error: 'Invalid batch id' }, { status: 400 })
@@ -259,10 +263,13 @@ export async function PUT(
 }
 
 export async function DELETE(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: { id: string } }
 ) {
   try {
+    const access = requireMinimumRole(request, 'Pharmacist')
+    if (access.response) return access.response
+
     const batchId = parseBatchId(params.id)
     if (!batchId) {
       return NextResponse.json({ error: 'Invalid batch id' }, { status: 400 })

@@ -71,6 +71,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
     const cleanup = async () => {
       try {
+        const cleanupFlag = 'pharmacy-pos-runtime-cleaned-v2'
+        if (sessionStorage.getItem(cleanupFlag)) return
+
         const registrations = await navigator.serviceWorker.getRegistrations()
         await Promise.all(registrations.map((registration) => registration.unregister()))
 
@@ -79,11 +82,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           await Promise.all(cacheNames.map((cacheName) => caches.delete(cacheName)))
         }
 
-        const cleanupFlag = 'pharmacy-pos-runtime-cleaned'
-        if (!sessionStorage.getItem(cleanupFlag)) {
-          sessionStorage.setItem(cleanupFlag, 'true')
-          window.location.reload()
-        }
+        sessionStorage.setItem(cleanupFlag, 'true')
+        window.location.reload()
       } catch (error) {
         console.error('Failed to clear stale runtime caches:', error)
       }
@@ -139,7 +139,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen md:flex">
       <aside className="hidden w-64 border-r border-emerald-700/60 bg-gradient-to-b from-emerald-800 via-emerald-700 to-green-700 p-4 text-white md:flex md:flex-col md:sticky md:top-0 md:h-screen">
         <Link href="/dashboard" className="flex items-center justify-center px-2 py-2">
-          <img src="/icons/greencross-pill-logo.png" alt="Green Cross Drug Store" className="h-auto max-h-20 w-full object-contain" />
+          <img
+            src="/icons/greencross-pill-logo.png"
+            alt="Green Cross Drug Store"
+            width={220}
+            height={86}
+            className="h-auto max-h-20 w-full object-contain"
+            style={{ display: 'block', width: '100%', maxWidth: '220px', height: 'auto', objectFit: 'contain' }}
+          />
         </Link>
 
         <div className="mt-5">
@@ -175,7 +182,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       <div className="min-w-0 flex-1">
         <header className="border-b border-emerald-100 bg-white/90 px-4 py-3 backdrop-blur md:hidden">
           <Link href="/dashboard" className="block w-44 max-w-[65vw]">
-            <img src="/icons/greencross-pill-logo.png" alt="Green Cross Drug Store" className="h-auto w-full object-contain" />
+            <img
+              src="/icons/greencross-pill-logo.png"
+              alt="Green Cross Drug Store"
+              width={176}
+              height={69}
+              className="h-auto w-full object-contain"
+              style={{ display: 'block', width: '100%', maxWidth: '176px', height: 'auto', objectFit: 'contain' }}
+            />
           </Link>
           <MobileTopLinks currentUser={currentUser} />
         </header>

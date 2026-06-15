@@ -196,6 +196,7 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
     if (!user) return {}
 
     return {
+      'x-actor-id': String(user.id),
       'x-actor-name': user.name,
       'x-actor-role': user.role,
     }

@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { NextRequest, NextResponse } from 'next/server'
+import { requireAdmin } from '@/lib/server-auth'
 
 function parseId(rawId: string) {
   const id = parseInt(rawId, 10)
@@ -16,6 +17,9 @@ export async function POST(
   { params }: { params: { id: string } }
 ) {
   try {
+    const access = requireAdmin(request)
+    if (access.response) return access.response
+
     const promotionId = parseId(params.id)
     if (!promotionId) {
       return NextResponse.json({ error: 'Invalid promotion id' }, { status: 400 })

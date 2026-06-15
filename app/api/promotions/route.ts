@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/prisma'
 import { NextRequest, NextResponse } from 'next/server'
 import { parsePromotionRule, serializePromotionRule, isPromotionActive } from '@/lib/promotions'
+import { requireAdmin } from '@/lib/server-auth'
 
 function parsePromotionIdList(value: unknown) {
   if (!Array.isArray(value)) return [] as number[]
@@ -56,6 +57,9 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const access = requireAdmin(request)
+    if (access.response) return access.response
+
     const data = await request.json()
     const batchIds = parsePromotionIdList(data.batch_ids)
 

@@ -156,11 +156,7 @@ export async function GET() {
           notes: batch.notes,
           medicine: {
             ...batch.medicine,
-            generic_names: batch.medicine.generic_names
-              ? JSON.parse(batch.medicine.generic_names)
-              : batch.medicine.generic_name
-                ? [batch.medicine.generic_name]
-                : [],
+            generic_names: parseGenericNames(batch.medicine),
           },
         })),
       }

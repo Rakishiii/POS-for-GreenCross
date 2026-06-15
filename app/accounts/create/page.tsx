@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { buildActorHeaders } from '@/lib/client-auth'
 import { getStoredUser } from '@/lib/session'
 import Link from 'next/link'
 
@@ -66,7 +67,10 @@ export default function CreateAccountPage() {
     try {
       const response = await fetch('/api/auth/register', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...buildActorHeaders(),
+        },
         body: JSON.stringify({
           name: formData.name,
           email: formData.email,

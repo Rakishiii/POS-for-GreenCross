@@ -20,6 +20,9 @@ export type SalePayload = {
   final_amount: number
   payment_method: string
   customer_name?: string | null
+  prescription_reference?: string | null
+  prescription_patient?: string | null
+  prescription_doctor?: string | null
   pharmacist_name: string
   user_id?: number
   items: Array<{

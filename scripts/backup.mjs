@@ -7,8 +7,14 @@ import { PrismaClient } from '@prisma/client';
 const prisma = new PrismaClient();
 const BACKUP_DIR = process.env.BACKUP_DIR ? path.resolve(process.env.BACKUP_DIR) : path.join(process.cwd(), 'backups');
 const RETENTION_DAYS = Number(process.env.BACKUP_RETENTION_DAYS || 21);
+const RECORD_BACKUP_RUN = process.env.BACKUP_SKIP_RUN_RECORD !== '1';
 
-function isoDate(d) { return d.toISOString().slice(0,10); }
+function localDateKey(d) {
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
 
 async function gzipFile(srcPath) {
   const dstPath = srcPath + '.gz';
@@ -21,8 +27,9 @@ async function main(){
   const now = new Date();
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const end = new Date(start); end.setDate(end.getDate()+1);
+  const backupDate = localDateKey(start);
 
-  console.log(`[backup] ${new Date().toISOString()} — Starting backup for ${isoDate(start)}...`);
+  console.log(`[backup] ${new Date().toISOString()} — Starting backup for ${backupDate}...`);
 
   try{
     // ensure backups dir
@@ -60,7 +67,7 @@ async function main(){
       }
     }
 
-    const salesPath = path.join(BACKUP_DIR, `sales-${isoDate(start)}.json`);
+    const salesPath = path.join(BACKUP_DIR, `sales-${backupDate}.json`);
     fs.writeFileSync(salesPath, JSON.stringify({ generatedAt: new Date(), count: sales.length, sales }, null, 2));
     console.log(`[backup] ${new Date().toISOString()} — Exported ${sales.length} sale(s) → ${path.relative(process.cwd(), salesPath)}`);
 
@@ -68,7 +75,7 @@ async function main(){
     const dbSrc = path.join(process.cwd(), 'prisma', 'dev.db');
     if (fs.existsSync(dbSrc)){
       console.log(`[backup] ${new Date().toISOString()} — Copying database...`);
-      const dbDst = path.join(BACKUP_DIR, `dev-${isoDate(start)}.sqlite`);
+      const dbDst = path.join(BACKUP_DIR, `dev-${backupDate}.sqlite`);
       fs.copyFileSync(dbSrc, dbDst);
       console.log(`[backup] ${new Date().toISOString()} — Copied database → ${path.relative(process.cwd(), dbDst)}`);
 
@@ -103,13 +110,40 @@ async function main(){
     }catch(err){ console.warn('[backup] retention cleanup failed:', err.message); }
 
     console.log(`[backup] ${new Date().toISOString()} — ✓ Backup complete.`);
+    if (RECORD_BACKUP_RUN) {
+      await prisma.backupRun.create({
+        data: {
+          status: 'COMPLETED',
+          started_at: now,
+          finished_at: new Date(),
+          backup_dir: BACKUP_DIR,
+          message: `Scheduled/script backup completed for ${backupDate}. Exported ${sales.length} sale(s).`,
+        },
+      });
+    }
+
     await prisma.$disconnect();
     process.exit(0);
   }catch(err){
     console.error('[backup] Error:', err);
+    if (RECORD_BACKUP_RUN) {
+      try {
+        await prisma.backupRun.create({
+          data: {
+            status: 'FAILED',
+            started_at: now,
+            finished_at: new Date(),
+            backup_dir: BACKUP_DIR,
+            message: String(err?.stack || err?.message || err).slice(-4000),
+          },
+        });
+      } catch {}
+    }
+
     try{ await prisma.$disconnect(); }catch{}
     process.exit(1);
   }
 }
 
 main();
+

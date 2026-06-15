@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from 'react'
+import { buildActorHeaders } from '@/lib/client-auth'
 
 type BatchEditModalProps = {
   open: boolean
@@ -99,7 +100,10 @@ export default function BatchEditModal({
     try {
       const res = await fetch(`/api/batches/${batch.id}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...buildActorHeaders(),
+        },
         body: JSON.stringify({
           batch_number: batchNumber.trim(),
           cost_price: Number(costPrice),
@@ -137,7 +141,10 @@ export default function BatchEditModal({
 
     setDeleting(true)
     try {
-      const res = await fetch(`/api/batches/${batch.id}`, { method: 'DELETE' })
+      const res = await fetch(`/api/batches/${batch.id}`, {
+        method: 'DELETE',
+        headers: buildActorHeaders(),
+      })
 
       if (!res.ok) {
         const err = await res.json().catch(() => ({}))

@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { NextRequest, NextResponse } from 'next/server'
+import { requireAdmin } from '@/lib/server-auth'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -20,6 +21,9 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
+    const access = requireAdmin(request)
+    if (access.response) return access.response
+
     const data = await request.json()
     const supplierName = String(data.supplier_name ?? '').trim()
 

@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/prisma'
 import { NextRequest, NextResponse } from 'next/server'
 import { parseIntegerInRange } from '@/lib/validation'
+import { requireMinimumRole } from '@/lib/server-auth'
 
 export async function GET() {
   try {
@@ -54,6 +55,9 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
+    const access = requireMinimumRole(request, 'Pharmacist')
+    if (access.response) return access.response
+
     const data = await request.json()
 
     // Validate required fields

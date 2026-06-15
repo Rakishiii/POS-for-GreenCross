@@ -147,34 +147,6 @@ async function consumeSpecificBatchStock(tx: any, batchId: number, quantity: num
   return batch.id
 }
 
-async function consumeMedicineOnlyStock(tx: any, medicineId: number, quantity: number) {
-  const medicine = await tx.medicine.findUnique({
-    where: { id: medicineId },
-    select: {
-      id: true,
-      medicine_name: true,
-      quantity_in_stock: true,
-    },
-  })
-
-  if (!medicine) {
-    throw new Error(`Medicine with ID ${medicineId} not found`)
-  }
-
-  if (medicine.quantity_in_stock < quantity) {
-    throw new Error(`Insufficient stock for ${medicine.medicine_name}`)
-  }
-
-  await tx.medicine.update({
-    where: { id: medicineId },
-    data: {
-      quantity_in_stock: {
-        decrement: quantity,
-      },
-    },
-  })
-}
-
 async function restoreBatchStock(tx: any, medicineId: number, quantity: number) {
   const batches = await tx.batch.findMany({
     where: {
@@ -249,6 +221,23 @@ async function restoreBatchStockById(tx: any, batchId: number, quantity: number)
   })
 }
 
+async function getCostPriceAtSale(tx: any, medicineId: number, batchId: number | null) {
+  if (batchId) {
+    const batch = await tx.batch.findUnique({
+      where: { id: batchId },
+      select: { cost_price: true },
+    })
+    if (batch) return Number(batch.cost_price || 0)
+  }
+
+  const medicine = await tx.medicine.findUnique({
+    where: { id: medicineId },
+    select: { cost_price: true },
+  })
+
+  return Number(medicine?.cost_price || 0)
+}
+
 function parseSaleId(rawId: string) {
   const saleId = parseInt(rawId, 10)
   return Number.isInteger(saleId) ? saleId : null
@@ -279,12 +268,19 @@ export async function GET() {
       customerName: sale.customer_name,
       pharmacistName: sale.user?.name || sale.pharmacist_name,
       createdAt: sale.sale_date,
+      status: (sale as any).status ?? 'COMPLETED',
+      voidReason: (sale as any).void_reason ?? null,
+      voidedAt: (sale as any).voided_at ?? null,
+      prescriptionReference: (sale as any).prescription_reference ?? null,
+      prescriptionPatient: (sale as any).prescription_patient ?? null,
+      prescriptionDoctor: (sale as any).prescription_doctor ?? null,
       items: sale.items.map((item) => ({
         id: item.id,
         medicineName: item.medicine.medicine_name,
         quantity: item.quantity,
         originalPrice: item.original_price,
         discountPercent: item.discount_percent,
+        costPriceAtSale: (item as any).cost_price_at_sale ?? 0,
         price: item.price,
       })),
     }))
@@ -301,6 +297,18 @@ export async function POST(request: NextRequest) {
     const data = await request.json()
 
     const clientId = typeof data.client_id === 'string' && data.client_id.trim() ? data.client_id.trim() : null
+    const prescriptionReference =
+      typeof data.prescription_reference === 'string' && data.prescription_reference.trim()
+        ? data.prescription_reference.trim()
+        : null
+    const prescriptionPatient =
+      typeof data.prescription_patient === 'string' && data.prescription_patient.trim()
+        ? data.prescription_patient.trim()
+        : null
+    const prescriptionDoctor =
+      typeof data.prescription_doctor === 'string' && data.prescription_doctor.trim()
+        ? data.prescription_doctor.trim()
+        : null
 
     if (clientId) {
       const existing = await prisma.sale.findUnique({ where: { client_id: clientId } })
@@ -324,6 +332,7 @@ export async function POST(request: NextRequest) {
               medicine_name: true,
               quantity_in_stock: true,
               expiry_date: true,
+              requires_prescription: true,
             },
           })
 
@@ -333,6 +342,10 @@ export async function POST(request: NextRequest) {
 
           if (new Date(medicine.expiry_date) < new Date()) {
             throw new Error(`${medicine.medicine_name} has expired`)
+          }
+
+          if (medicine.requires_prescription && (!prescriptionReference || !prescriptionPatient)) {
+            throw new Error(`Prescription details are required for ${medicine.medicine_name}`)
           }
 
           // Compute physical stock quantity to be consumed for this line
@@ -389,7 +402,11 @@ export async function POST(request: NextRequest) {
             0
           )
 
-          if (availableRegularStock > 0 && availableRegularStock < stockQuantity) {
+          if (availableRegularStock <= 0) {
+            throw new Error(`No active batch stock for ${medicine.medicine_name}. Add a batch before selling.`)
+          }
+
+          if (availableRegularStock < stockQuantity) {
             throw new Error(`Insufficient regular stock for ${medicine.medicine_name}`)
           }
         }
@@ -404,7 +421,10 @@ export async function POST(request: NextRequest) {
             pharmacist_name: linkedUser?.name || data.pharmacist_name || 'Unknown',
             user_id: linkedUser?.id || null,
             client_id: clientId,
-          },
+            prescription_reference: prescriptionReference,
+            prescription_patient: prescriptionPatient,
+            prescription_doctor: prescriptionDoctor,
+          } as any,
         })
 
         for (const item of data.items) {
@@ -437,25 +457,22 @@ export async function POST(request: NextRequest) {
               (batch) => !promoBatchIds.includes(batch.id)
             )
 
-            if (regularBatches.length > 0) {
-              batchId = await consumeBatchStock(tx, item.medicine_id, stockQuantity, promoBatchIds)
+            if (regularBatches.length === 0) {
+              throw new Error(`No active batch stock for item ${item.medicine_id}. Add a batch before selling.`)
             }
+            batchId = await consumeBatchStock(tx, item.medicine_id, stockQuantity, promoBatchIds)
           }
 
-          if (!batchId) {
-            await consumeMedicineOnlyStock(tx, item.medicine_id, stockQuantity)
-          }
-
-          if (batchId) {
-            await tx.medicine.update({
-              where: { id: item.medicine_id },
-              data: {
-                quantity_in_stock: {
-                  decrement: stockQuantity,
-                },
+          await tx.medicine.update({
+            where: { id: item.medicine_id },
+            data: {
+              quantity_in_stock: {
+                decrement: stockQuantity,
               },
-            })
-          }
+            },
+          })
+
+          const costPriceAtSale = await getCostPriceAtSale(tx, item.medicine_id, batchId)
 
           await tx.saleItem.create({
             // cast to any because Prisma client types need to be regenerated after schema changes
@@ -467,6 +484,7 @@ export async function POST(request: NextRequest) {
               stock_quantity: stockQuantity,
               original_price: item.original_price ?? item.price,
               discount_percent: item.discount_percent ?? 0,
+              cost_price_at_sale: costPriceAtSale,
               price: item.price,
             } as any),
           })

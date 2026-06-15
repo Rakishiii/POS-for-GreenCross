@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { NextRequest, NextResponse } from 'next/server'
+import { requireAdmin } from '@/lib/server-auth'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -10,10 +11,13 @@ function parseSupplierId(rawId: string) {
 }
 
 export async function DELETE(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: { id: string } }
 ) {
   try {
+    const access = requireAdmin(request)
+    if (access.response) return access.response
+
     const supplierId = parseSupplierId(params.id)
     if (!supplierId) {
       return NextResponse.json({ error: 'Invalid supplier id' }, { status: 400 })

@@ -2,6 +2,7 @@ import { prisma } from '@/lib/prisma'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuditActorLabel } from '@/lib/audit'
 import { parsePromotionRule } from '@/lib/promotions'
+import { requireManager } from '@/lib/server-auth'
 
 type BatchStockRecord = {
   id: number
@@ -162,9 +163,18 @@ export async function DELETE(
   { params }: { params: { id: string } }
 ) {
   try {
+    const access = requireManager(request)
+    if (access.response) return access.response
+
     const saleId = parseSaleId(params.id)
     if (!saleId) {
       return NextResponse.json({ error: 'Invalid sale id' }, { status: 400 })
+    }
+
+    const body = await request.json().catch(() => ({}))
+    const reason = typeof body?.reason === 'string' ? body.reason.trim() : ''
+    if (reason.length < 3) {
+      return NextResponse.json({ error: 'Void reason is required' }, { status: 400 })
     }
 
     const sale = await prisma.sale.findUnique({
@@ -180,6 +190,10 @@ export async function DELETE(
 
     if (!sale) {
       return NextResponse.json({ error: 'Sale not found' }, { status: 404 })
+    }
+
+    if ((sale as any).status === 'VOIDED') {
+      return NextResponse.json({ error: 'Sale is already voided' }, { status: 400 })
     }
 
     const itemSummary = sale.items
@@ -212,23 +226,30 @@ export async function DELETE(
         }
       }
 
-      // SaleItem rows are removed automatically via onDelete: Cascade.
-      await tx.sale.delete({
+      await tx.sale.update({
         where: { id: saleId },
+        data: ({
+          status: 'VOIDED',
+          void_reason: reason,
+          voided_at: new Date(),
+          voided_by_user_id: access.actor.id,
+        } as any),
       })
 
       await tx.medicineAuditLog.create({
         data: {
           medicine_id: null,
           medicine_name: `Sale #${sale.id}`,
-          action: 'DELETE',
+          action: 'VOID',
           user_type: actorLabel,
           changes: JSON.stringify({
-            total_amount: { old: sale.total_amount, new: 0 },
-            final_amount: { old: sale.final_amount, new: 0 },
-            payment_method: { old: sale.payment_method, new: 'Deleted' },
-            pharmacist_name: { old: sale.pharmacist_name, new: 'Deleted' },
-            items: { old: itemSummary || 'No items', new: 'Deleted' },
+            status: { old: (sale as any).status ?? 'COMPLETED', new: 'VOIDED' },
+            void_reason: { old: '', new: reason },
+            total_amount: { old: sale.total_amount, new: sale.total_amount },
+            final_amount: { old: sale.final_amount, new: sale.final_amount },
+            payment_method: { old: sale.payment_method, new: sale.payment_method },
+            pharmacist_name: { old: sale.pharmacist_name, new: sale.pharmacist_name },
+            items: { old: itemSummary || 'No items', new: 'Stock restored' },
           }),
         },
       })
@@ -236,8 +257,8 @@ export async function DELETE(
 
     return NextResponse.json({ success: true })
   } catch (error) {
-    console.error('Error deleting sale:', error)
-    return NextResponse.json({ error: 'Failed to delete sale' }, { status: 500 })
+    console.error('Error voiding sale:', error)
+    return NextResponse.json({ error: 'Failed to void sale' }, { status: 500 })
   }
 }
 
@@ -246,6 +267,9 @@ export async function PUT(
   { params }: { params: { id: string } }
 ) {
   try {
+    const access = requireManager(request)
+    if (access.response) return access.response
+
     const saleId = parseSaleId(params.id)
     if (!saleId) {
       return NextResponse.json({ error: 'Invalid sale id' }, { status: 400 })
@@ -271,6 +295,10 @@ export async function PUT(
 
     if (!sale) {
       return NextResponse.json({ error: 'Sale not found' }, { status: 404 })
+    }
+
+    if ((sale as any).status === 'VOIDED') {
+      return NextResponse.json({ error: 'Voided sales cannot be edited' }, { status: 400 })
     }
 
     const normalizedQuantities = new Map<number, number>()
@@ -341,13 +369,15 @@ export async function PUT(
             0
           )
 
-          if (availableBatchStock > 0 && availableBatchStock < stockDiff) {
+          if (availableBatchStock <= 0) {
+            throw new Error(`No active batch stock for ${item.medicine.medicine_name}. Add a batch before selling more.`)
+          }
+
+          if (availableBatchStock < stockDiff) {
             throw new Error(`Insufficient batch stock for ${item.medicine.medicine_name}`)
           }
 
-          if (activeBatches.length > 0) {
-            await consumeBatchStock(tx, item.medicine_id, stockDiff)
-          }
+          await consumeBatchStock(tx, item.medicine_id, stockDiff)
 
           await tx.medicine.update({
             where: { id: item.medicine_id },
