@@ -23,6 +23,7 @@ model User {
   updated_at      DateTime  @updatedAt
 
   sales           Sale[]
+  stockAdjustments StockAdjustment[]
 
   @@index([email])
 }
@@ -70,6 +71,7 @@ model Medicine {
   supplier              Supplier?   @relation(fields: [supplier_id], references: [id])
   batches              Batch[]
   SaleItem             SaleItem[]
+  stockAdjustments     StockAdjustment[]
 
   @@index([medicine_name])
   @@index([generic_name])
@@ -97,6 +99,7 @@ model Batch {
   medicine        Medicine  @relation(fields: [medicine_id], references: [id], onDelete: Cascade)
   supplier        Supplier? @relation(fields: [supplier_id], references: [id])
   promotions      PromotionTarget[]
+  stockAdjustments StockAdjustment[]
 
   @@index([medicine_id])
   @@index([batch_number])
@@ -226,4 +229,32 @@ model BackupRun {
 
   @@index([started_at])
   @@index([status])
+}
+
+model StockAdjustment {
+  id                  Int      @id @default(autoincrement())
+  medicine_id          Int
+  batch_id             Int
+  medicine_name        String
+  batch_number         String
+  adjustment_type      String
+  reason               String
+  notes                String?
+  old_batch_quantity   Int
+  new_batch_quantity   Int
+  quantity_change      Int
+  old_medicine_stock   Int
+  new_medicine_stock   Int
+  user_id              Int?
+  user_name            String?
+  created_at           DateTime @default(now())
+
+  medicine             Medicine @relation(fields: [medicine_id], references: [id])
+  batch                Batch    @relation(fields: [batch_id], references: [id])
+  user                 User?    @relation(fields: [user_id], references: [id], onDelete: SetNull)
+
+  @@index([medicine_id])
+  @@index([batch_id])
+  @@index([created_at])
+  @@index([user_id])
 }

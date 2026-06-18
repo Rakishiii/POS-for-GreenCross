@@ -87,10 +87,19 @@ async function getItemPromoSummary(item: SaleItemWithMedicine): Promise<ItemProm
   }
 }
 
-export default async function ReceiptPage({ params }: { params: { id: string } }) {
+export default async function ReceiptPage({
+  params,
+  searchParams,
+}: {
+  params: { id: string }
+  searchParams?: { size?: string; print?: string }
+}) {
   const sale = await getSale(parseInt(params.id))
   const saleStatus = (sale as any).status ?? 'COMPLETED'
   const isVoided = saleStatus === 'VOIDED'
+  const receiptSize = searchParams?.size === 'large' ? 'large' : 'small'
+  const autoPrint = searchParams?.print === '1'
+  const isLargeReceipt = receiptSize === 'large'
   const formatCurrency = (value: number) =>
     new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(value)
 
@@ -105,14 +114,18 @@ export default async function ReceiptPage({ params }: { params: { id: string } }
         @media print {
           body { margin: 0; padding: 0; }
           #printable-receipt {
-            width: 80mm !important;
-            max-width: 80mm !important;
+            width: ${isLargeReceipt ? '190mm' : '80mm'} !important;
+            max-width: ${isLargeReceipt ? '190mm' : '80mm'} !important;
             margin: 0 !important;
-            padding: 8mm !important;
-            font-family: 'Courier New', monospace !important;
-            font-size: 10pt !important;
+            padding: ${isLargeReceipt ? '12mm' : '8mm'} !important;
+            font-family: ${isLargeReceipt ? "'Segoe UI', Arial, sans-serif" : "'Courier New', monospace"} !important;
+            font-size: ${isLargeReceipt ? '11pt' : '10pt'} !important;
             box-shadow: none !important;
             border-radius: 0 !important;
+          }
+          @page {
+            size: ${isLargeReceipt ? 'A4' : 'auto'};
+            margin: ${isLargeReceipt ? '12mm' : '0'};
           }
           .no-print { display: none !important; }
           table { width: 100%; }
@@ -120,9 +133,21 @@ export default async function ReceiptPage({ params }: { params: { id: string } }
         }
       `}</style>
 
-      <div className="mx-auto max-w-xs p-4 print:p-0">
-        <div className="no-print mb-3 flex gap-2">
-          <PrintButton />
+      <div className={`mx-auto p-4 print:p-0 ${isLargeReceipt ? 'max-w-3xl' : 'max-w-xs'}`}>
+        <div className="no-print mb-3 flex flex-wrap gap-2">
+          <PrintButton
+            autoPrint={autoPrint}
+            label={isLargeReceipt ? 'Print Large Copy' : 'Print Small Receipt'}
+          />
+          <Link
+            href={`/receipt/${sale.id}?size=${isLargeReceipt ? 'small' : 'large'}`}
+            className="btn-secondary"
+          >
+            {isLargeReceipt ? 'View small' : 'View large'}
+          </Link>
+          <Link href="/sales" className="btn-secondary">
+            Sales History
+          </Link>
           <Link href="/pos" className="btn-secondary">
             New Sale
           </Link>
@@ -130,19 +155,34 @@ export default async function ReceiptPage({ params }: { params: { id: string } }
 
         <div
           id="printable-receipt"
-          className="rounded-lg border border-slate-200 bg-white p-5 font-mono text-xs shadow-sm print:rounded-none print:border-none print:shadow-none"
+          data-print-size={receiptSize}
+          className={`rounded-lg border border-slate-200 bg-white shadow-sm print:rounded-none print:border-none print:shadow-none ${
+            isLargeReceipt ? 'p-8 text-sm' : 'p-5 font-mono text-xs'
+          }`}
         >
-          <div className="mb-3 border-b border-dashed pb-2 text-center">
-            <div className="text-sm font-bold">GreenCross Pharmacy</div>
+          <div className={`mb-3 border-b border-dashed pb-2 ${isLargeReceipt ? 'text-left' : 'text-center'}`}>
+            <div className={isLargeReceipt ? 'flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between' : ''}>
+              <div>
+                <div className={isLargeReceipt ? 'text-2xl font-bold text-slate-900' : 'text-sm font-bold'}>
+                  GreenCross Pharmacy
+                </div>
+                <div className={isLargeReceipt ? 'mt-1 text-sm font-semibold text-slate-600' : 'hidden'}>
+                  Sales proof copy
+                </div>
+              </div>
+              <div className={isLargeReceipt ? 'text-sm text-slate-600 sm:text-right' : ''}>
+                <div>Receipt: {String(sale.id).padStart(6, '0')}</div>
+                <div>
+                  {new Date(sale.sale_date).toLocaleDateString('en-PH')}
+                </div>
+                <div>
+                  {new Date(sale.sale_date).toLocaleTimeString('en-PH')}
+                </div>
+              </div>
+            </div>
             {isVoided && (
               <div className="mt-1 text-xs font-bold text-red-700">VOIDED RECEIPT</div>
             )}
-            <div className="mt-1 text-xs">
-              {new Date(sale.sale_date).toLocaleDateString('en-PH')}
-            </div>
-            <div className="text-xs">
-              {new Date(sale.sale_date).toLocaleTimeString('en-PH')}
-            </div>
             {isVoided && (sale as any).void_reason && (
               <div className="mt-1 text-[10px] text-red-700">
                 Reason: {(sale as any).void_reason}
@@ -151,12 +191,24 @@ export default async function ReceiptPage({ params }: { params: { id: string } }
           </div>
 
           <div className="mb-2 border-b border-dashed pb-2">
-            <table className="w-full text-xs">
+            <table className={`w-full ${isLargeReceipt ? 'text-sm' : 'text-xs'}`}>
+              {isLargeReceipt && (
+                <thead>
+                  <tr className="border-b border-slate-200 text-left text-xs uppercase text-slate-500">
+                    <th className="py-2">Medicine</th>
+                    <th className="py-2 text-right">Qty</th>
+                    <th className="py-2 text-right">Price</th>
+                    <th className="py-2 text-right">Subtotal</th>
+                  </tr>
+                </thead>
+              )}
               <tbody>
                 {sale.items.map((item) => (
                   <tr key={item.id}>
                     <td className="py-1">
-                      <div className="max-w-[140px] truncate font-semibold">{item.medicine.medicine_name}</div>
+                      <div className={`${isLargeReceipt ? '' : 'max-w-[140px] truncate'} font-semibold`}>
+                        {item.medicine.medicine_name}
+                      </div>
                       <div className="text-slate-600">{item.medicine.strength}</div>
                       {item.discount_percent > 0 && (
                         <div className="mt-0.5 text-[10px] text-blue-700">
@@ -169,12 +221,22 @@ export default async function ReceiptPage({ params }: { params: { id: string } }
                         </div>
                       )}
                     </td>
-                    <td className="whitespace-nowrap py-1 text-right">
-                      <div>
-                        {item.quantity} x {formatCurrency(item.price)}
-                      </div>
-                      <div className="font-bold">{formatCurrency(item.quantity * item.price)}</div>
-                    </td>
+                    {isLargeReceipt ? (
+                      <>
+                        <td className="whitespace-nowrap py-1 text-right">{item.quantity}</td>
+                        <td className="whitespace-nowrap py-1 text-right">{formatCurrency(item.price)}</td>
+                        <td className="whitespace-nowrap py-1 text-right font-bold">
+                          {formatCurrency(item.quantity * item.price)}
+                        </td>
+                      </>
+                    ) : (
+                      <td className="whitespace-nowrap py-1 text-right">
+                        <div>
+                          {item.quantity} x {formatCurrency(item.price)}
+                        </div>
+                        <div className="font-bold">{formatCurrency(item.quantity * item.price)}</div>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -198,7 +260,7 @@ export default async function ReceiptPage({ params }: { params: { id: string } }
             </div>
           </div>
 
-          <div className="space-y-1 text-center text-xs">
+          <div className={`space-y-1 text-xs ${isLargeReceipt ? 'text-left' : 'text-center'}`}>
             {sale.customer_name && (
               <div>
                 <div className="text-slate-600">Customer</div>
@@ -226,7 +288,7 @@ export default async function ReceiptPage({ params }: { params: { id: string } }
               <div className="font-semibold">{sale.user?.name || sale.pharmacist_name}</div>
             </div>
             <hr className="border-dashed" />
-            <div className="space-y-1 text-slate-500">
+            <div className={`space-y-1 text-slate-500 ${isLargeReceipt ? 'text-center' : ''}`}>
               <div>Thank you for your purchase.</div>
               <div>Receipt: {String(sale.id).padStart(6, '0')}</div>
             </div>

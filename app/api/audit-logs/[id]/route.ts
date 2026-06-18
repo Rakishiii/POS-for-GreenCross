@@ -259,6 +259,13 @@ export async function DELETE(
       )
     }
 
+    if (log.action === 'STOCK_ADJUSTMENT') {
+      return NextResponse.json(
+        { error: 'Stock adjustment audit logs cannot be deleted.' },
+        { status: 400 }
+      )
+    }
+
     await prisma.$transaction(async (tx) => {
       const changes = parseChanges(log.changes)
 

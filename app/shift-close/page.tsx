@@ -1,7 +1,9 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { buildActorHeaders } from '@/lib/client-auth'
+import { getLocalDateInputValue } from '@/lib/shift-date'
 import { getStoredUser, type SessionUser } from '@/lib/session'
 
 type ShiftSummary = {
@@ -45,14 +47,12 @@ type ShiftSummary = {
 const formatCurrency = (value: number) =>
   new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(value || 0)
 
-function getLocalDateInputValue(date = new Date()) {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
+function canCloseShift(user: SessionUser | null) {
+  return user?.role === 'Manager' || user?.role === 'Admin'
 }
 
 export default function ShiftClosePage() {
+  const router = useRouter()
   const [currentUser, setCurrentUser] = useState<SessionUser | null>(null)
   const [summary, setSummary] = useState<ShiftSummary | null>(null)
   const [loading, setLoading] = useState(true)
@@ -62,14 +62,22 @@ export default function ShiftClosePage() {
   const [notes, setNotes] = useState('')
   const [message, setMessage] = useState('')
   const [messageTone, setMessageTone] = useState<'success' | 'error'>('success')
+  const today = getLocalDateInputValue()
 
   useEffect(() => {
-    setCurrentUser(getStoredUser())
-  }, [])
+    const user = getStoredUser()
+    setCurrentUser(user)
+
+    if (!canCloseShift(user)) {
+      router.replace('/dashboard')
+      setLoading(false)
+    }
+  }, [router])
 
   useEffect(() => {
+    if (!canCloseShift(currentUser)) return
     void loadSummary()
-  }, [date])
+  }, [date, currentUser])
 
   async function loadSummary(options: { keepMessage?: boolean } = {}) {
     setLoading(true)
@@ -92,6 +100,12 @@ export default function ShiftClosePage() {
   }
 
   async function closeShift() {
+    if (!canCloseShift(currentUser)) {
+      setMessageTone('error')
+      setMessage('Manager or Admin access required.')
+      return
+    }
+
     const counted = Number(cashCounted)
     if (!Number.isFinite(counted) || counted < 0) {
       setMessageTone('error')
@@ -130,6 +144,8 @@ export default function ShiftClosePage() {
 
   const difference = Number(cashCounted || 0) - (summary?.cashExpected || 0)
 
+  if (!currentUser || !canCloseShift(currentUser)) return null
+
   return (
     <div className="space-y-4">
       <div>
@@ -144,7 +160,8 @@ export default function ShiftClosePage() {
             <input
               type="date"
               value={date}
-              onChange={(event) => setDate(event.target.value)}
+              max={today}
+              onChange={(event) => setDate(event.target.value > today ? today : event.target.value)}
               className="input-field mt-1"
             />
           </label>

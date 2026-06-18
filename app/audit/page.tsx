@@ -18,7 +18,7 @@ interface AuditLog {
 export default function AuditLogPage() {
   const [logs, setLogs] = useState<AuditLog[]>([])
   const [loading, setLoading] = useState(true)
-  const [filter, setFilter] = useState<'ALL' | 'EDIT' | 'DELETE' | 'VOID'>('ALL')
+  const [filter, setFilter] = useState<'ALL' | 'EDIT' | 'DELETE' | 'VOID' | 'STOCK_ADJUSTMENT'>('ALL')
   const [currentUser, setCurrentUser] = useState<SessionUser | null>(null)
   const [pendingDeleteLog, setPendingDeleteLog] = useState<AuditLog | null>(null)
   const [deleteLoading, setDeleteLoading] = useState(false)
@@ -173,6 +173,10 @@ export default function AuditLogPage() {
       return `Delete shift close audit log for ${log.medicine_name}? This removes the audit entry only. The saved shift close record stays in Shift Close history.`
     }
 
+    if (log.action === 'STOCK_ADJUSTMENT') {
+      return `Stock adjustment logs are kept for inventory traceability.`
+    }
+
     return `Delete ${log.action.toLowerCase()} log for ${log.medicine_name}? This will restore the previous values before removing the log.`
   }
 
@@ -245,6 +249,14 @@ export default function AuditLogPage() {
         >
           Voids ({logs.filter((log) => log.action === 'VOID').length})
         </button>
+        <button
+          onClick={() => setFilter('STOCK_ADJUSTMENT')}
+          className={`rounded-md px-3 py-1.5 text-sm font-medium ${
+            filter === 'STOCK_ADJUSTMENT' ? 'bg-emerald-700 text-white' : 'bg-slate-100 text-slate-700'
+          }`}
+        >
+          Stock ({logs.filter((log) => log.action === 'STOCK_ADJUSTMENT').length})
+        </button>
       </div>
 
       {filteredLogs.length === 0 ? (
@@ -260,6 +272,8 @@ export default function AuditLogPage() {
                       className={`rounded-md px-2 py-0.5 text-xs font-semibold ${
                         log.action === 'DELETE' || log.action === 'VOID'
                           ? 'bg-red-100 text-red-700'
+                          : log.action === 'STOCK_ADJUSTMENT'
+                            ? 'bg-emerald-100 text-emerald-700'
                           : 'bg-blue-100 text-blue-700'
                       }`}
                     >
@@ -276,7 +290,7 @@ export default function AuditLogPage() {
                     <div>{new Date(log.timestamp).toLocaleDateString('en-PH')}</div>
                     <div>{new Date(log.timestamp).toLocaleTimeString('en-PH')}</div>
                   </div>
-                  {canManage && log.action !== 'VOID' && (
+                  {canManage && log.action !== 'VOID' && log.action !== 'STOCK_ADJUSTMENT' && (
                     <button onClick={() => deleteLog(log.id)} className="btn-danger">
                       Delete
                     </button>

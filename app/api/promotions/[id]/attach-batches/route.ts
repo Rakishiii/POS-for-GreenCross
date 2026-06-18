@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/prisma'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAdmin } from '@/lib/server-auth'
+import { parsePromotionRule } from '@/lib/promotions'
 
 function parseId(rawId: string) {
   const id = parseInt(rawId, 10)
@@ -10,6 +11,33 @@ function parseId(rawId: string) {
 function parseIdList(value: unknown) {
   if (!Array.isArray(value)) return [] as number[]
   return value.map((item) => Number(item)).filter((item) => Number.isInteger(item))
+}
+
+function parseDateOnlyEndOfDay(value: unknown) {
+  if (typeof value !== 'string') return null
+
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  if (!match) return null
+
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  const date = new Date(year, month - 1, day, 23, 59, 59, 999)
+
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    return null
+  }
+
+  return date
+}
+
+function startOfToday() {
+  const now = new Date()
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate())
 }
 
 export async function POST(
@@ -37,29 +65,69 @@ export async function POST(
       return NextResponse.json({ error: 'Promotion not found' }, { status: 404 })
     }
 
-      // Prevent attaching batches that are already targeted by other active promotions
-      if (batchIds.length > 0) {
-        const now = new Date()
-        const conflicts = await prisma.promotionTarget.findMany({
-          where: {
-            batch_id: { in: batchIds },
-            promotion: {
-              id: { not: promotionId },
-              active: true,
-              AND: [
-                { OR: [{ start_date: null }, { start_date: { lte: now } }] },
-                { OR: [{ end_date: null }, { end_date: { gte: now } }] },
-              ],
+    const rule = parsePromotionRule(promotion.rule)
+    const expiryCutoffDate = parseDateOnlyEndOfDay(rule.expiryCutoffDate)
+
+    if (rule.expiryCutoffDate && !expiryCutoffDate) {
+      return NextResponse.json({ error: 'Promotion has an invalid expiry cutoff date' }, { status: 400 })
+    }
+
+    if (expiryCutoffDate) {
+      const today = startOfToday()
+      const outOfRangeBatches = await prisma.batch.findMany({
+        where: {
+          id: { in: batchIds },
+          OR: [
+            { is_active: false },
+            { quantity_remaining: { lte: 0 } },
+            { expiry_date: { lt: today } },
+            { expiry_date: { gt: expiryCutoffDate } },
+          ],
+        },
+        select: {
+          batch_number: true,
+          medicine: {
+            select: {
+              medicine_name: true,
             },
           },
-          include: { promotion: true },
-        })
+        },
+      })
 
-        if (conflicts.length > 0) {
-          const msgs = conflicts.map((c) => `Batch ${c.batch_id} already targeted by promotion "${c.promotion.name}"`).join('; ')
-          return NextResponse.json({ error: `Cannot attach batches: ${msgs}` }, { status: 400 })
-        }
+      if (outOfRangeBatches.length > 0) {
+        const messages = outOfRangeBatches
+          .map((batch) => `${batch.medicine.medicine_name} batch #${batch.batch_number}`)
+          .join(', ')
+        return NextResponse.json(
+          { error: `Some selected batches are outside the expiry cutoff date: ${messages}` },
+          { status: 400 }
+        )
       }
+    }
+
+    // Prevent attaching batches that are already targeted by other active promotions
+    if (batchIds.length > 0) {
+      const now = new Date()
+      const conflicts = await prisma.promotionTarget.findMany({
+        where: {
+          batch_id: { in: batchIds },
+          promotion: {
+            id: { not: promotionId },
+            active: true,
+            AND: [
+              { OR: [{ start_date: null }, { start_date: { lte: now } }] },
+              { OR: [{ end_date: null }, { end_date: { gte: now } }] },
+            ],
+          },
+        },
+        include: { promotion: true },
+      })
+
+      if (conflicts.length > 0) {
+        const msgs = conflicts.map((c) => `Batch ${c.batch_id} already targeted by promotion "${c.promotion.name}"`).join('; ')
+        return NextResponse.json({ error: `Cannot attach batches: ${msgs}` }, { status: 400 })
+      }
+    }
 
     const existingTargets = await prisma.promotionTarget.findMany({
       where: {

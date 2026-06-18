@@ -1,27 +1,22 @@
 import { prisma } from '@/lib/prisma'
-import { requireMinimumRole } from '@/lib/server-auth'
+import { requireManager } from '@/lib/server-auth'
+import { parseShiftBusinessDay } from '@/lib/shift-date'
 import { NextRequest, NextResponse } from 'next/server'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
-function getDayRange(rawDate: string | null) {
-  const base = rawDate && /^\d{4}-\d{2}-\d{2}$/.test(rawDate)
-    ? new Date(`${rawDate}T00:00:00`)
-    : new Date()
-  const start = new Date(base.getFullYear(), base.getMonth(), base.getDate())
-  const end = new Date(start)
-  end.setDate(end.getDate() + 1)
-  return { start, end }
-}
-
 export async function GET(request: NextRequest) {
   try {
-    const access = requireMinimumRole(request, 'Cashier')
+    const access = requireManager(request)
     if (access.response) return access.response
 
     const { searchParams } = new URL(request.url)
-    const { start, end } = getDayRange(searchParams.get('date'))
+    const businessDay = parseShiftBusinessDay(searchParams.get('date'))
+    if ('error' in businessDay) {
+      return NextResponse.json({ error: businessDay.error }, { status: 400 })
+    }
+    const { start, end } = businessDay
 
     const sales = await prisma.sale.findMany({
       where: {
@@ -86,7 +81,7 @@ export async function GET(request: NextRequest) {
     const lastCloseForDate = closeHistoryForDate[0] ?? null
 
     return NextResponse.json({
-      date: start.toISOString().slice(0, 10),
+      date: businessDay.date,
       openedAt: start,
       closedAt: end,
       cashExpected: cashTotal,

@@ -11,6 +11,33 @@ function parsePromotionIdList(value: unknown) {
     .filter((item) => Number.isInteger(item))
 }
 
+function parseDateOnlyEndOfDay(value: unknown) {
+  if (typeof value !== 'string') return null
+
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  if (!match) return null
+
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  const date = new Date(year, month - 1, day, 23, 59, 59, 999)
+
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    return null
+  }
+
+  return date
+}
+
+function startOfToday() {
+  const now = new Date()
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate())
+}
+
 export async function GET(request: NextRequest) {
   try {
     const activeOnly = request.nextUrl.searchParams.get('active') === 'true'
@@ -62,13 +89,57 @@ export async function POST(request: NextRequest) {
 
     const data = await request.json()
     const batchIds = parsePromotionIdList(data.batch_ids)
+    const promotionType = String(data.type)
+    const rule = data.rule && typeof data.rule === 'object' ? data.rule as Record<string, unknown> : null
 
     if (!data.name || !String(data.name).trim()) {
       return NextResponse.json({ error: 'Promotion name is required' }, { status: 400 })
     }
 
-    if (!data.type || !['percent', 'fixed', 'bogo'].includes(String(data.type))) {
+    if (!data.type || !['percent', 'fixed', 'bogo'].includes(promotionType)) {
       return NextResponse.json({ error: 'Promotion type must be percent, fixed, or bogo' }, { status: 400 })
+    }
+
+    const expiryCutoffDate = rule?.expiryCutoffDate
+      ? parseDateOnlyEndOfDay(rule.expiryCutoffDate)
+      : null
+
+    if (rule?.expiryCutoffDate && !expiryCutoffDate) {
+      return NextResponse.json({ error: 'Expiry cutoff date must be a valid date' }, { status: 400 })
+    }
+
+    if (expiryCutoffDate && batchIds.length > 0) {
+      const today = startOfToday()
+      const outOfRangeBatches = await prisma.batch.findMany({
+        where: {
+          id: { in: batchIds },
+          OR: [
+            { is_active: false },
+            { quantity_remaining: { lte: 0 } },
+            { expiry_date: { lt: today } },
+            { expiry_date: { gt: expiryCutoffDate } },
+          ],
+        },
+        select: {
+          batch_number: true,
+          expiry_date: true,
+          medicine: {
+            select: {
+              medicine_name: true,
+            },
+          },
+        },
+      })
+
+      if (outOfRangeBatches.length > 0) {
+        const messages = outOfRangeBatches
+          .map((batch) => `${batch.medicine.medicine_name} batch #${batch.batch_number}`)
+          .join(', ')
+        return NextResponse.json(
+          { error: `Some selected batches are outside the expiry cutoff date: ${messages}` },
+          { status: 400 }
+        )
+      }
     }
 
     // Prevent assigning batches that are already targeted by another active promotion
@@ -97,7 +168,7 @@ export async function POST(request: NextRequest) {
     const promotion = await prisma.promotion.create({
       data: {
         name: String(data.name).trim(),
-        type: String(data.type),
+        type: promotionType,
         value: data.value !== undefined && data.value !== null && data.value !== '' ? Number(data.value) : null,
         rule: serializePromotionRule(data.rule),
         start_date: data.start_date ? new Date(data.start_date) : null,

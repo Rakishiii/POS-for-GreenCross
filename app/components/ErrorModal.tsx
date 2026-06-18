@@ -26,22 +26,17 @@ export default function ErrorModal({
           <h3 className="text-lg font-semibold text-slate-900">{title}</h3>
           <button
             onClick={onClose}
-            className="rounded-md bg-emerald-50 p-1 text-emerald-700 hover:bg-emerald-100"
+            className="rounded-md bg-emerald-50 px-2 py-1 text-sm font-semibold text-emerald-700 hover:bg-emerald-100"
             aria-label="Close"
           >
-            ✕
+            x
           </button>
         </div>
 
-        <div className="mt-4 text-sm text-slate-700">
-          {message}
-        </div>
+        <div className="mt-4 text-sm text-slate-700">{message}</div>
 
         <div className="mt-6 flex justify-end">
-          <button
-            onClick={onClose}
-            className="btn-primary px-4 py-2"
-          >
+          <button onClick={onClose} className="btn-primary px-4 py-2">
             OK
           </button>
         </div>

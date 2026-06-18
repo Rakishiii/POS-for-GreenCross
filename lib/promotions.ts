@@ -2,6 +2,7 @@ export type PromotionType = 'percent' | 'fixed' | 'bogo'
 
 export type PromotionRule = {
   expiryWithinDays?: number
+  expiryCutoffDate?: string
   buyQuantity?: number
   getQuantity?: number
 }

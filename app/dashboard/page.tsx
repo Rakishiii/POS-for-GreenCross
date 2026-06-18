@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import Link from 'next/link'
+import DashboardAutoRefresh from './DashboardAutoRefresh'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -145,13 +146,16 @@ export default async function DashboardPage() {
             <p className="mt-1 text-sm text-slate-600">Daily sales and stock health in one view</p>
           </div>
 
-          <div className="flex flex-wrap gap-2">
-            <Link href="/pos" className="btn-primary">
-              New Sale
-            </Link>
-            <Link href="/medicines" className="btn-secondary">
-              Manage Stock
-            </Link>
+          <div className="flex flex-col gap-2 md:items-end">
+            <div className="flex flex-wrap gap-2">
+              <Link href="/pos" className="btn-primary">
+                New Sale
+              </Link>
+              <Link href="/medicines" className="btn-secondary">
+                Manage Stock
+              </Link>
+            </div>
+            <DashboardAutoRefresh />
           </div>
         </div>
       </div>
@@ -200,22 +204,22 @@ export default async function DashboardPage() {
         <p className="mt-1 text-xs text-slate-500">{todaysVerse.ref}</p>
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="space-y-4">
         <section className="card overflow-hidden border-slate-200 bg-white">
           <div className="border-b border-slate-200 px-4 py-3">
             <h2 className="text-base font-semibold text-slate-900">Near Expiry Batches</h2>
             <p className="mt-1 text-xs text-slate-500">Batch stock expiring within the next 2 months</p>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[680px] text-left text-sm">
+          <div className="overflow-hidden">
+            <table className="w-full table-fixed text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                 <tr>
-                  <th className="px-4 py-3">Medicine</th>
-                  <th className="px-4 py-3">Batch</th>
-                  <th className="px-4 py-3">Supplier</th>
-                  <th className="px-4 py-3">Batch Stock</th>
-                  <th className="px-4 py-3">Reorder Level</th>
-                  <th className="px-4 py-3">Expiry Date</th>
+                  <th className="w-[22%] px-4 py-3">Medicine</th>
+                  <th className="w-[15%] px-4 py-3">Batch</th>
+                  <th className="w-[20%] px-4 py-3">Supplier</th>
+                  <th className="w-[13%] px-4 py-3">Batch Stock</th>
+                  <th className="w-[14%] px-4 py-3">Reorder Level</th>
+                  <th className="w-[16%] px-4 py-3">Expiry Date</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 bg-white">
@@ -228,12 +232,12 @@ export default async function DashboardPage() {
                 ) : (
                   data.nearExpiryBatches.map((batch) => (
                     <tr key={batch.id} className="hover:bg-slate-50">
-                      <td className="px-4 py-3 font-medium text-slate-900">{batch.medicine.medicine_name}</td>
-                      <td className="px-4 py-3 text-slate-700">#{batch.batch_number}</td>
-                      <td className="px-4 py-3 text-slate-600">{batch.supplier?.supplier_name || 'N/A'}</td>
+                      <td className="break-words px-4 py-3 font-medium text-slate-900">{batch.medicine.medicine_name}</td>
+                      <td className="break-words px-4 py-3 text-slate-700">#{batch.batch_number}</td>
+                      <td className="break-words px-4 py-3 text-slate-600">{batch.supplier?.supplier_name || 'N/A'}</td>
                       <td className="px-4 py-3 text-slate-700">{batch.quantity_remaining}</td>
                       <td className="px-4 py-3 text-slate-700">{batch.medicine.reorder_level}</td>
-                      <td className="px-4 py-3 text-slate-700">{formatDate(batch.expiry_date)}</td>
+                      <td className="break-words px-4 py-3 text-slate-700">{formatDate(batch.expiry_date)}</td>
                     </tr>
                   ))
                 )}
@@ -247,15 +251,15 @@ export default async function DashboardPage() {
             <h2 className="text-base font-semibold text-slate-900">Low Stock Medicines</h2>
             <p className="mt-1 text-xs text-slate-500">Medicines with stock at or below the low-stock threshold</p>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-left text-sm">
+          <div className="overflow-hidden">
+            <table className="w-full table-fixed text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                 <tr>
-                  <th className="px-4 py-3">Medicine</th>
-                  <th className="px-4 py-3">Supplier</th>
-                  <th className="px-4 py-3">Stock</th>
-                  <th className="px-4 py-3">Reorder Level</th>
-                  <th className="px-4 py-3">Expiry Date</th>
+                  <th className="w-[26%] px-4 py-3">Medicine</th>
+                  <th className="w-[24%] px-4 py-3">Supplier</th>
+                  <th className="w-[14%] px-4 py-3">Stock</th>
+                  <th className="w-[18%] px-4 py-3">Reorder Level</th>
+                  <th className="w-[18%] px-4 py-3">Expiry Date</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 bg-white">
@@ -268,11 +272,11 @@ export default async function DashboardPage() {
                 ) : (
                   data.lowStockMedicines.map((medicine) => (
                     <tr key={medicine.id} className="hover:bg-slate-50">
-                      <td className="px-4 py-3 font-medium text-slate-900">{medicine.medicine_name}</td>
-                      <td className="px-4 py-3 text-slate-600">{medicine.supplier?.supplier_name || 'N/A'}</td>
+                      <td className="break-words px-4 py-3 font-medium text-slate-900">{medicine.medicine_name}</td>
+                      <td className="break-words px-4 py-3 text-slate-600">{medicine.supplier?.supplier_name || 'N/A'}</td>
                       <td className="px-4 py-3 text-slate-700">{medicine.quantity_in_stock}</td>
                       <td className="px-4 py-3 text-slate-700">{medicine.reorder_level}</td>
-                      <td className="px-4 py-3 text-slate-700">{formatDate(medicine.expiry_date)}</td>
+                      <td className="break-words px-4 py-3 text-slate-700">{formatDate(medicine.expiry_date)}</td>
                     </tr>
                   ))
                 )}

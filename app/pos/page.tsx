@@ -612,57 +612,45 @@ export default function POSPage() {
                       </div>
 
                       <div className="space-y-2">
-                        <div className="rounded-lg border border-slate-200 bg-white px-3 py-2">
-                          <div className="flex items-start justify-between gap-3">
-                            <div>
-                              <div className="text-sm font-semibold text-slate-800">Regular</div>
-                              <div className="text-xs text-slate-500">Regular stock: {stockBreakdown.regularStock}</div>
-                            </div>
-                            <div className="text-right">
-                              <div className="text-sm font-semibold text-emerald-700">{formatCurrency(regularPrice)}</div>
-                              <div className="text-[11px] font-medium text-slate-500">{regularSaleLabel}</div>
-                            </div>
+                        {canSelectBatch && stockBreakdown.regularBatches.length > 0 && (
+                          <label className="block text-xs font-medium text-slate-600">
+                            Batch selection
+                            <select
+                              value={selectedBatchByMedicineId[medicine.id] || ''}
+                              onChange={(e) =>
+                                setSelectedBatchByMedicineId((prev) => ({
+                                  ...prev,
+                                  [medicine.id]: e.target.value,
+                                }))
+                              }
+                              className="input-field mt-1"
+                            >
+                              <option value="">Auto FEFO (oldest expiry)</option>
+                              {stockBreakdown.regularBatches.map((batch) => (
+                                <option key={batch.id} value={batch.id}>
+                                  Batch #{batch.batch_number} | Exp {batch.expiry_date ? new Date(batch.expiry_date).toLocaleDateString('en-PH') : 'N/A'} | Qty {batch.quantity_remaining} | {formatCurrency(getBatchModePrice(batch, medicine))}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => regularBatch && addToCart({ medicine, cartKey: regularKey, unitPrice: regularPrice, availableStock: regularBatch.quantity_remaining, batchId: regularBatch.id, saleLabel: regularSaleLabel })}
+                          disabled={!regularBatch || stockBreakdown.regularStock <= 0}
+                          className="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 text-left hover:border-emerald-300 hover:bg-emerald-50/60 disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-sm font-semibold text-slate-800">Regular</div>
+                            <div className="text-xs text-slate-500">Regular stock: {stockBreakdown.regularStock}</div>
+                            <div className="truncate text-[11px] font-medium text-slate-500">{regularSaleLabel}</div>
                           </div>
-
-                          {canSelectBatch && stockBreakdown.regularBatches.length > 0 && (
-                            <label className="mt-2 block text-xs font-medium text-slate-600">
-                              Batch selection
-                              <select
-                                value={selectedBatchByMedicineId[medicine.id] || ''}
-                                onChange={(e) =>
-                                  setSelectedBatchByMedicineId((prev) => ({
-                                    ...prev,
-                                    [medicine.id]: e.target.value,
-                                  }))
-                                }
-                                className="input-field mt-1"
-                              >
-                                <option value="">Auto FEFO (oldest expiry)</option>
-                                {stockBreakdown.regularBatches.map((batch) => (
-                                  <option key={batch.id} value={batch.id}>
-                                    Batch #{batch.batch_number} | Exp {batch.expiry_date ? new Date(batch.expiry_date).toLocaleDateString('en-PH') : 'N/A'} | Qty {batch.quantity_remaining} | {formatCurrency(getBatchModePrice(batch, medicine))}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
-                          )}
-
-                          <button
-                            type="button"
-                            onClick={() => regularBatch && addToCart({ medicine, cartKey: regularKey, unitPrice: regularPrice, availableStock: regularBatch.quantity_remaining, batchId: regularBatch.id, saleLabel: regularSaleLabel })}
-                            disabled={!regularBatch || stockBreakdown.regularStock <= 0}
-                            className="mt-2 flex w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 text-left hover:border-emerald-300 hover:bg-emerald-50/60 disabled:cursor-not-allowed disabled:opacity-60"
-                          >
-                            <div>
-                              <div className="text-sm font-semibold text-slate-800">Regular</div>
-                              <div className="text-xs text-slate-500">{regularSaleLabel}</div>
-                            </div>
-                            <div className="text-right">
-                              <div className="text-sm font-semibold text-emerald-700">{formatCurrency(regularPrice)}</div>
-                              <div className="text-[11px] font-medium text-slate-500">Add to cart</div>
-                            </div>
-                          </button>
-                        </div>
+                          <div className="shrink-0 text-right">
+                            <div className="text-sm font-semibold text-emerald-700">{formatCurrency(regularPrice)}</div>
+                            <div className="text-[11px] font-medium text-slate-500">Add to cart</div>
+                          </div>
+                        </button>
 
                         {promo && stockBreakdown.promoBatchId && promotionPricing.promoPrice !== null && (
                           <button

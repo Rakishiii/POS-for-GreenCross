@@ -1,20 +1,11 @@
 import { prisma } from '@/lib/prisma'
 import { getAuditActorLabel } from '@/lib/audit'
-import { requireMinimumRole } from '@/lib/server-auth'
+import { requireManager } from '@/lib/server-auth'
+import { parseShiftBusinessDay } from '@/lib/shift-date'
 import { NextRequest, NextResponse } from 'next/server'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
-
-function getDayRange(rawDate: string | null) {
-  const base = rawDate && /^\d{4}-\d{2}-\d{2}$/.test(rawDate)
-    ? new Date(`${rawDate}T00:00:00`)
-    : new Date()
-  const start = new Date(base.getFullYear(), base.getMonth(), base.getDate())
-  const end = new Date(start)
-  end.setDate(end.getDate() + 1)
-  return { start, end }
-}
 
 async function calculateSummary(start: Date, end: Date) {
   const sales = await prisma.sale.findMany({
@@ -44,11 +35,15 @@ async function calculateSummary(start: Date, end: Date) {
 
 export async function POST(request: NextRequest) {
   try {
-    const access = requireMinimumRole(request, 'Cashier')
+    const access = requireManager(request)
     if (access.response) return access.response
 
     const body = await request.json()
-    const { start, end } = getDayRange(typeof body?.date === 'string' ? body.date : null)
+    const businessDay = parseShiftBusinessDay(typeof body?.date === 'string' ? body.date : null)
+    if ('error' in businessDay) {
+      return NextResponse.json({ error: businessDay.error }, { status: 400 })
+    }
+    const { start, end } = businessDay
     const cashCounted = Number(body?.cash_counted)
     if (!Number.isFinite(cashCounted) || cashCounted < 0) {
       return NextResponse.json({ error: 'Cash counted must be a valid amount' }, { status: 400 })

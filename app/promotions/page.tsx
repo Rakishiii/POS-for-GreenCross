@@ -38,7 +38,7 @@ type Promotion = {
   name: string
   type: 'percent' | 'fixed' | 'bogo'
   value: number | null
-  rule: { expiryWithinDays?: number; buyQuantity?: number; getQuantity?: number } | null
+  rule: { expiryWithinDays?: number; expiryCutoffDate?: string; buyQuantity?: number; getQuantity?: number } | null
   start_date: string | null
   end_date: string | null
   active: boolean
@@ -58,11 +58,25 @@ function formatDate(value: string) {
   })
 }
 
+function toDateInputValue(date: Date) {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+function defaultExpiryCutoffDate() {
+  const date = new Date()
+  date.setDate(date.getDate() + 60)
+  return toDateInputValue(date)
+}
+
 export default function PromotionsPage() {
   const router = useRouter()
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [loadingBatches, setLoadingBatches] = useState(false)
   const [promotions, setPromotions] = useState<Promotion[]>([])
   const [nearExpiry, setNearExpiry] = useState<NearExpiryBatch[]>([])
   const [selectedBatchIds, setSelectedBatchIds] = useState<number[]>([])
@@ -75,11 +89,12 @@ export default function PromotionsPage() {
     value: '25',
     buyQuantity: '1',
     getQuantity: '1',
-    expiryWithinDays: '60',
+    expiryCutoffDate: defaultExpiryCutoffDate(),
     start_date: '',
     end_date: '',
     active: true,
   })
+  const todayInputValue = toDateInputValue(new Date())
 
   const selectedBatches = useMemo(
     () => nearExpiry.filter((batch) => selectedBatchIds.includes(batch.id)),
@@ -96,13 +111,28 @@ export default function PromotionsPage() {
     return set
   }, [promotions])
 
-  const loadData = async () => {
-    setLoading(true)
+  const availableNearExpiry = useMemo(
+    () => nearExpiry.filter((batch) => !targetedActiveBatchIds.has(batch.id)),
+    [nearExpiry, targetedActiveBatchIds]
+  )
+
+  const loadData = async (
+    expiryCutoffDate = form.expiryCutoffDate,
+    options: { fullPageLoading?: boolean } = { fullPageLoading: true }
+  ) => {
+    if (options.fullPageLoading) {
+      setLoading(true)
+    } else {
+      setLoadingBatches(true)
+    }
     setError('')
     try {
+      const params = new URLSearchParams()
+      if (expiryCutoffDate) params.set('cutoffDate', expiryCutoffDate)
+
       const [promotionsRes, nearExpiryRes] = await Promise.all([
-        fetch('/api/promotions'),
-        fetch('/api/batches/near-expiry?days=60'),
+        fetch('/api/promotions', { cache: 'no-store' }),
+        fetch(`/api/batches/near-expiry?${params.toString()}`, { cache: 'no-store' }),
       ])
 
       if (!promotionsRes.ok) throw new Error('Failed to load promotions')
@@ -113,10 +143,16 @@ export default function PromotionsPage() {
 
       setPromotions(promotionsData)
       setNearExpiry(nearExpiryData.batches ?? [])
+      const visibleBatchIds = new Set<number>((nearExpiryData.batches ?? []).map((batch: NearExpiryBatch) => batch.id))
+      setSelectedBatchIds((prev) => prev.filter((id) => visibleBatchIds.has(id)))
     } catch (err: any) {
       setError(err.message || 'Failed to load promotions page')
     } finally {
-      setLoading(false)
+      if (options.fullPageLoading) {
+        setLoading(false)
+      } else {
+        setLoadingBatches(false)
+      }
     }
   }
 
@@ -134,6 +170,16 @@ export default function PromotionsPage() {
     setSelectedBatchIds((prev) =>
       prev.includes(batchId) ? prev.filter((id) => id !== batchId) : [...prev, batchId]
     )
+  }
+
+  const changeExpiryCutoffDate = (value: string) => {
+    setForm((prev) => ({ ...prev, expiryCutoffDate: value }))
+    if (value) {
+      void loadData(value, { fullPageLoading: false })
+    } else {
+      setNearExpiry([])
+      setSelectedBatchIds([])
+    }
   }
 
   const detachBatchFromPromotion = async (promotionId: number, batchId: number) => {
@@ -191,15 +237,26 @@ export default function PromotionsPage() {
     setError('')
 
     try {
-      const filteredBatchIds = selectedBatchIds.filter((id) => !targetedActiveBatchIds.has(id))
+      if (!form.expiryCutoffDate) {
+        throw new Error('Choose an expiry cutoff date before creating a promotion')
+      }
+
+      const visibleBatchIds = new Set(nearExpiry.map((batch) => batch.id))
+      const filteredBatchIds = selectedBatchIds.filter(
+        (id) => visibleBatchIds.has(id) && !targetedActiveBatchIds.has(id)
+      )
       const payload = {
         name: form.name,
         type: form.type,
         value: form.type === 'bogo' ? null : Number(form.value),
         rule:
           form.type === 'bogo'
-            ? { buyQuantity: Number(form.buyQuantity), getQuantity: Number(form.getQuantity) }
-            : { expiryWithinDays: Number(form.expiryWithinDays) },
+            ? {
+                buyQuantity: Number(form.buyQuantity),
+                getQuantity: Number(form.getQuantity),
+                expiryCutoffDate: form.expiryCutoffDate,
+              }
+            : { expiryCutoffDate: form.expiryCutoffDate },
         start_date: form.start_date || null,
         end_date: form.end_date || null,
         active: form.active,
@@ -220,19 +277,20 @@ export default function PromotionsPage() {
         throw new Error(data.error || 'Failed to create promotion')
       }
 
+      const resetExpiryCutoffDate = defaultExpiryCutoffDate()
       setForm({
         name: '',
         type: 'percent',
         value: '25',
         buyQuantity: '1',
         getQuantity: '1',
-        expiryWithinDays: '60',
+        expiryCutoffDate: resetExpiryCutoffDate,
         start_date: '',
         end_date: '',
         active: true,
       })
       setSelectedBatchIds([])
-      await loadData()
+      await loadData(resetExpiryCutoffDate)
     } catch (err: any) {
       setError(err.message || 'Failed to create promotion')
     } finally {
@@ -345,28 +403,33 @@ export default function PromotionsPage() {
 
           <div>
             <label className="block text-sm font-semibold text-slate-900">
-              Near-expiry window (days)
+              Expiry cutoff date
             </label>
             <input
-              type="number"
-              min="1"
-              value={form.expiryWithinDays}
-              onChange={(e) => setForm((prev) => ({ ...prev, expiryWithinDays: e.target.value }))}
+              type="date"
+              min={todayInputValue}
+              value={form.expiryCutoffDate}
+              onChange={(e) => changeExpiryCutoffDate(e.target.value)}
               className="input-field mt-1"
+              required
             />
-            <p className="mt-1 text-xs text-slate-500">Used for the helper table below.</p>
+            <p className="mt-1 text-xs text-slate-500">
+              Batches expiring from today through this date can be selected below.
+            </p>
           </div>
 
           <div>
             <label className="block text-sm font-semibold text-slate-900">Target batches</label>
             <div className="mt-2 max-h-80 overflow-auto rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-              {nearExpiry.length === 0 ? (
+              {loadingBatches ? (
+                <p className="text-sm text-slate-500">Loading eligible batches...</p>
+              ) : nearExpiry.length === 0 ? (
                 <p className="text-sm text-slate-500">No near-expiry batches found.</p>
+              ) : availableNearExpiry.length === 0 ? (
+                <p className="text-sm text-slate-500">All eligible batches are already targeted by active promotions.</p>
               ) : (
                 <div className="space-y-2">
-                  {nearExpiry
-                    .filter((batch) => !targetedActiveBatchIds.has(batch.id))
-                    .map((batch) => {
+                  {availableNearExpiry.map((batch) => {
                     const checked = selectedBatchIds.includes(batch.id)
                     return (
                       <label
@@ -402,7 +465,7 @@ export default function PromotionsPage() {
             <button type="submit" disabled={saving} className="btn-primary">
               {saving ? 'Saving...' : 'Create promotion'}
             </button>
-            <button type="button" className="btn-secondary" onClick={loadData}>
+            <button type="button" className="btn-secondary" onClick={() => loadData(form.expiryCutoffDate)}>
               Refresh data
             </button>
           </div>
@@ -442,6 +505,16 @@ export default function PromotionsPage() {
                               ? `${promotion.value ?? 0}% off`
                               : `${formatCurrency(promotion.value ?? 0)} off`}
                         </p>
+                        {promotion.rule?.expiryCutoffDate && (
+                          <p className="mt-0.5 text-xs text-slate-500">
+                            Expires by {formatDate(promotion.rule.expiryCutoffDate)}
+                          </p>
+                        )}
+                        {!promotion.rule?.expiryCutoffDate && promotion.rule?.expiryWithinDays && (
+                          <p className="mt-0.5 text-xs text-slate-500">
+                            Within {promotion.rule.expiryWithinDays} day(s)
+                          </p>
+                        )}
                       </div>
                       <span className={`badge-status ${promotion.active_now ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
                         {promotion.active_now ? 'Active' : 'Inactive'}

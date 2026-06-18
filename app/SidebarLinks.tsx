@@ -8,14 +8,22 @@ const navItems = [
   { href: '/pos', label: 'Point of Sale' },
   { href: '/inventory', label: 'Inventory' },
   { href: '/medicines', label: 'Medicines' },
-  { href: '/promotions', label: 'Promotions', adminOnly: true },
-  { href: '/suppliers', label: 'Suppliers', adminOnly: true },
+  { href: '/promotions', label: 'Promotions', minRole: 'Admin' },
+  { href: '/suppliers', label: 'Suppliers', minRole: 'Admin' },
   { href: '/sales', label: 'Sales' },
-  { href: '/shift-close', label: 'Shift Close' },
+  { href: '/shift-close', label: 'Shift Close', minRole: 'Manager' },
+  { href: '/stock-adjustments', label: 'Stock Adjustment', minRole: 'Manager' },
   { href: '/audit', label: 'Audit' },
-  { href: '/accounts', label: 'Accounts', adminOnly: true },
-  { href: '/backups', label: 'Backups', adminOnly: true },
+  { href: '/accounts', label: 'Accounts', minRole: 'Admin' },
+  { href: '/backups', label: 'Backups', minRole: 'Admin' },
 ]
+
+const roleOrder: Record<string, number> = {
+  Cashier: 1,
+  Pharmacist: 2,
+  Manager: 3,
+  Admin: 4,
+}
 
 function isActive(pathname: string, href: string) {
   if (href === '/') return pathname === '/'
@@ -26,10 +34,8 @@ export function DesktopSidebarLinks({ currentUser }: { currentUser?: any }) {
   const pathname = usePathname()
 
   const visibleItems = navItems.filter(item => {
-    if (item.adminOnly && currentUser?.role !== 'Admin') {
-      return false
-    }
-    return true
+    if (!item.minRole) return true
+    return (roleOrder[currentUser?.role || ''] || 0) >= roleOrder[item.minRole]
   })
 
   return (
@@ -60,10 +66,8 @@ export function MobileTopLinks({ currentUser }: { currentUser?: any }) {
   const pathname = usePathname()
 
   const visibleItems = navItems.filter(item => {
-    if (item.adminOnly && currentUser?.role !== 'Admin') {
-      return false
-    }
-    return true
+    if (!item.minRole) return true
+    return (roleOrder[currentUser?.role || ''] || 0) >= roleOrder[item.minRole]
   })
 
   return (

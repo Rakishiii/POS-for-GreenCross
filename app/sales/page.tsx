@@ -1,8 +1,11 @@
- 'use client'
+'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { buildActorHeaders } from '@/lib/client-auth'
 import { getStoredUser, type SessionUser } from '@/lib/session'
+import ErrorModal from '@/app/components/ErrorModal'
+
+const SALES_AUTO_REFRESH_MS = 10000
 
 interface SaleItem {
   id: string | number
@@ -36,47 +39,78 @@ export default function SalesPage() {
   const [loading, setLoading] = useState(true)
   const [currentUser, setCurrentUser] = useState<SessionUser | null>(null)
   const [editingId, setEditingId] = useState<string | number | null>(null)
-  const [editedQuantities, setEditedQuantities] = useState<Record<string, number>>({})
+  const [editedQuantities, setEditedQuantities] = useState<Record<string, string>>({})
   const [voidingSale, setVoidingSale] = useState<Sale | null>(null)
   const [voidReason, setVoidReason] = useState('')
   const [voidError, setVoidError] = useState('')
   const [voidLoading, setVoidLoading] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null)
+  const [modalTitle, setModalTitle] = useState<string | null>(null)
+  const [modalMessage, setModalMessage] = useState<string | null>(null)
 
-  useEffect(() => {
-    setCurrentUser(getStoredUser())
-    fetchSales()
-  }, [])
+  const fetchSales = useCallback(async (options: { silent?: boolean } = {}) => {
+    if (options.silent) {
+      setRefreshing(true)
+    }
 
-  async function fetchSales() {
     try {
-      const response = await fetch('/api/sales')
+      const response = await fetch('/api/sales', { cache: 'no-store' })
       if (!response.ok) throw new Error('Failed to fetch')
       const data = await response.json()
       setSales(Array.isArray(data) ? data : [])
+      setLastUpdatedAt(new Date())
     } catch (error) {
       console.error('Error fetching sales:', error)
-      setSales([])
+      if (!options.silent) {
+        setSales([])
+      }
     } finally {
       setLoading(false)
+      setRefreshing(false)
     }
-  }
+  }, [])
+
+  useEffect(() => {
+    setCurrentUser(getStoredUser())
+    void fetchSales()
+  }, [fetchSales])
+
+  useEffect(() => {
+    const refreshIfSafe = () => {
+      if (document.visibilityState !== 'visible') return
+      if (editingId !== null || voidingSale || voidLoading) return
+      void fetchSales({ silent: true })
+    }
+
+    const intervalId = window.setInterval(refreshIfSafe, SALES_AUTO_REFRESH_MS)
+    document.addEventListener('visibilitychange', refreshIfSafe)
+
+    return () => {
+      window.clearInterval(intervalId)
+      document.removeEventListener('visibilitychange', refreshIfSafe)
+    }
+  }, [editingId, fetchSales, voidLoading, voidingSale])
 
   const canManage = ['Manager', 'Admin'].includes(currentUser?.role || '')
 
   async function voidSale(id: string | number) {
     if (!canManage) {
-      alert('Manager or Admin access required')
+      setModalTitle('Access required')
+      setModalMessage('Manager or Admin access required.')
       return
     }
 
     const sale = sales.find((entry) => entry.id === id)
     if (!sale) {
-      alert('Sale not found')
+      setModalTitle('Sale not found')
+      setModalMessage('That sale is no longer available.')
       return
     }
 
     if (sale.status === 'VOIDED') {
-      alert('This sale is already voided')
+      setModalTitle('Already voided')
+      setModalMessage('This sale is already voided.')
       return
     }
 
@@ -105,7 +139,7 @@ export default function SalesPage() {
         body: JSON.stringify({ reason: voidReason.trim() }),
       })
       if (response.ok) {
-        await fetchSales()
+        await fetchSales({ silent: true })
         setVoidingSale(null)
         setVoidReason('')
       } else {
@@ -122,8 +156,28 @@ export default function SalesPage() {
 
   async function saveEdit(saleId: string | number) {
     if (!canManage) {
-      alert('Manager or Admin access required')
+      setModalTitle('Access required')
+      setModalMessage('Manager or Admin access required.')
       return
+    }
+
+    const parsedQuantities: Record<string, number> = {}
+    for (const sale of sales) {
+      if (sale.id !== saleId) continue
+
+      for (const item of sale.items) {
+        const quantityKey = String(item.id)
+        const rawValue = editedQuantities[quantityKey] ?? String(item.quantity)
+        const parsedValue = Number(rawValue)
+
+        if (!Number.isInteger(parsedValue) || parsedValue < 1) {
+          setModalTitle('Invalid quantity')
+          setModalMessage(`Enter a valid quantity for ${item.medicineName}.`)
+          return
+        }
+
+        parsedQuantities[quantityKey] = parsedValue
+      }
     }
 
     try {
@@ -133,22 +187,51 @@ export default function SalesPage() {
           'Content-Type': 'application/json',
           ...buildActorHeaders(),
         },
-        body: JSON.stringify({ quantities: editedQuantities }),
+        body: JSON.stringify({ quantities: parsedQuantities }),
       })
       if (response.ok) {
         setEditingId(null)
         setEditedQuantities({})
-        fetchSales()
+        void fetchSales({ silent: true })
       } else {
-        alert('Failed to save changes')
+        const errorData = await response.json().catch(() => ({}))
+        setModalTitle('Save failed')
+        setModalMessage(errorData.error || 'Failed to save changes.')
       }
     } catch (error) {
       console.error('Error updating sale:', error)
+      setModalTitle('Save failed')
+      setModalMessage('Failed to save changes. Please try again.')
     }
   }
 
   const formatCurrency = (value: number) =>
     new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(value)
+  const formatRefreshTime = (value: Date | null) =>
+    value
+      ? value.toLocaleTimeString('en-PH', {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        })
+      : 'Waiting...'
+
+  const printSale = (saleId: string | number, size: 'small' | 'large') => {
+    const url = `/receipt/${saleId}?size=${size}&print=1`
+    const printWindow = window.open(url, '_blank')
+
+    if (!printWindow) {
+      setModalTitle('Print blocked')
+      setModalMessage('The browser blocked the print window. Please allow pop-ups for this site and try again.')
+      return
+    }
+
+    try {
+      printWindow.opener = null
+    } catch {
+      // Some browsers restrict opener changes; the receipt still opens and prints.
+    }
+  }
 
   if (loading) return <div className="py-8 text-center text-sm text-slate-500">Loading sales...</div>
 
@@ -169,8 +252,16 @@ export default function SalesPage() {
           </p>
         </div>
       ) : (
-        <div className="card mb-4 flex items-center justify-between border-emerald-200 bg-emerald-50/60 p-3">
-          <p className="text-sm font-semibold text-emerald-900">Manager/Admin mode enabled</p>
+        <div className="card mb-4 flex flex-col gap-2 border-emerald-200 bg-emerald-50/60 p-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-sm font-semibold text-emerald-900">Manager/Admin mode enabled</p>
+            <p className="mt-0.5 text-xs text-emerald-800">
+              Auto-refreshes every {SALES_AUTO_REFRESH_MS / 1000} seconds while this tab is open.
+            </p>
+          </div>
+          <p className="text-xs font-medium text-emerald-800">
+            {refreshing ? 'Refreshing...' : `Last updated ${formatRefreshTime(lastUpdatedAt)}`}
+          </p>
         </div>
       )}
 
@@ -209,17 +300,32 @@ export default function SalesPage() {
                   )}
                 </div>
 
-                {canManage && !isVoided && (
-                  <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => printSale(sale.id, 'small')}
+                    className="btn-secondary"
+                  >
+                    Print small
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => printSale(sale.id, 'large')}
+                    className="btn-secondary"
+                  >
+                    Print big
+                  </button>
+                  {canManage && !isVoided && (
+                    <>
                     <button
                       onClick={() => {
                         if (editingId === sale.id) {
                           saveEdit(sale.id)
                         } else {
                           setEditingId(sale.id)
-                          const quantities: Record<string, number> = {}
+                          const quantities: Record<string, string> = {}
                           sale.items.forEach((item) => {
-                            quantities[String(item.id)] = item.quantity
+                            quantities[String(item.id)] = String(item.quantity)
                           })
                           setEditedQuantities(quantities)
                         }
@@ -235,8 +341,9 @@ export default function SalesPage() {
                     >
                       Void
                     </button>
-                  </div>
-                )}
+                    </>
+                  )}
+                </div>
               </div>
 
               <div className="overflow-x-auto rounded-lg border border-slate-200">
@@ -252,7 +359,7 @@ export default function SalesPage() {
                   <tbody>
                     {sale.items.map((item) => {
                       const quantityKey = String(item.id)
-                      const activeQuantity = editedQuantities[quantityKey] ?? item.quantity
+                      const activeQuantity = editedQuantities[quantityKey] ?? String(item.quantity)
 
                       return (
                         <tr key={item.id} className="border-b border-slate-100 last:border-b-0">
@@ -275,7 +382,7 @@ export default function SalesPage() {
                                 onChange={(e) =>
                                   setEditedQuantities({
                                     ...editedQuantities,
-                                    [quantityKey]: parseInt(e.target.value) || item.quantity,
+                                    [quantityKey]: e.target.value,
                                   })
                                 }
                                 className="w-16 rounded-md border border-slate-300 px-2 py-1 text-center text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
@@ -397,6 +504,16 @@ export default function SalesPage() {
           </div>
         </div>
       )}
+
+      <ErrorModal
+        open={!!modalMessage}
+        title={modalTitle || 'Notice'}
+        message={modalMessage}
+        onClose={() => {
+          setModalMessage(null)
+          setModalTitle(null)
+        }}
+      />
     </div>
   )
 }
