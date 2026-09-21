@@ -4,6 +4,7 @@ import { execFile } from 'child_process'
 import { promisify } from 'util'
 import { prisma } from '@/lib/prisma'
 import { requireAdmin } from '@/lib/server-auth'
+import { getBackupDir } from '@/lib/backup-path'
 import { NextRequest, NextResponse } from 'next/server'
 
 export const dynamic = 'force-dynamic'
@@ -11,12 +12,6 @@ export const revalidate = 0
 export const runtime = 'nodejs'
 
 const execFileAsync = promisify(execFile)
-
-function getBackupDir() {
-  return process.env.BACKUP_DIR
-    ? path.resolve(process.env.BACKUP_DIR)
-    : path.join(process.cwd(), 'backups')
-}
 
 function listBackupFiles() {
   const backupDir = getBackupDir()

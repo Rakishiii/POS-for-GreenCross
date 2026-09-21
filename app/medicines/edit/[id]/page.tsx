@@ -32,7 +32,7 @@ export default async function EditMedicinePage({
 
   return (
     <div>
-      <h1 className="mb-4 text-2xl font-semibold text-slate-900">Edit Medicine</h1>
+      <h1 className="mb-4 text-2xl font-semibold text-slate-900">Edit Product</h1>
       <div className="card p-4 sm:p-6">
         <MedicineForm medicine={medicine} />
       </div>

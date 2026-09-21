@@ -54,7 +54,7 @@ model Medicine {
   strength             String      // 500mg, 250mg, 5mL, etc
   category             String      // Pain Reliever, Antibiotic, Perfume, Skincare, etc
   classification       String      // Generic, Branded, or Other
-  product_type         String      @default("Medicine")  // Medicine, Perfume, Skincare, Other
+  product_type         String      @default("Medicine")  // Medicine, Medical Supply, Cosmetic, Herbal, Galenicals, Topical Medicine, Other
   cost_price           Float       @default(0)
   wholesaler_price     Float       @default(0)
   reseller_price       Float       @default(0)

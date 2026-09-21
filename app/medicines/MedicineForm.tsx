@@ -4,6 +4,12 @@ import { useRouter } from 'next/navigation'
 import { FormEvent, useState, useEffect } from 'react'
 import { MAX_STOCK_QUANTITY } from '@/lib/validation'
 import { getStoredUser } from '@/lib/session'
+import {
+  PRODUCT_TYPES,
+  normalizeProductType,
+  type ProductType,
+  usesStrengthSizeOnly,
+} from '@/lib/product-types'
 
 type Medicine = {
   id: number
@@ -31,9 +37,6 @@ type Supplier = {
   supplier_name: string
 }
 
-// Predefined options for easy selection
-const PRODUCT_TYPES = ['Medicine', 'Perfume', 'Skincare', 'Supplement', 'Other']
-
 const CATEGORIES_BY_TYPE: Record<string, string[]> = {
   Medicine: [
     'Pain Reliever',
@@ -50,9 +53,6 @@ const CATEGORIES_BY_TYPE: Record<string, string[]> = {
     'Digestive',
     'Allergy',
   ],
-  Perfume: ['Perfume', 'Cologne', 'Body Spray'],
-  Skincare: ['Skincare', 'Body Care', 'Hair Care', 'Moisturizer', 'Cleanser'],
-  Supplement: ['Vitamins & Supplements', 'Minerals', 'Herbal Supplements'],
   Other: ['Other'],
 }
 
@@ -91,7 +91,13 @@ function getStrengthOptions(dosageForm: string) {
       // filter out any volume units like mL or L if present.
       return GENERIC_STRENGTH_OPTIONS.filter((s) => !/mL|L\b/i.test(s))
     default:
-      return [...GENERIC_STRENGTH_OPTIONS, ...LIQUID_STRENGTH_OPTIONS, ...TOPICAL_STRENGTH_OPTIONS]
+      return Array.from(new Set([
+        ...GENERIC_STRENGTH_OPTIONS,
+        ...LIQUID_STRENGTH_OPTIONS,
+        ...TOPICAL_STRENGTH_OPTIONS,
+        ...INJECTION_STRENGTH_OPTIONS,
+        ...POWDER_STRENGTH_OPTIONS,
+      ]))
   }
 }
 
@@ -128,7 +134,15 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
   const router = useRouter()
   const [loading, setLoading] = useState(false)
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
-  const [productType, setProductType] = useState(medicine?.product_type || 'Medicine')
+  const initialProductType = normalizeProductType(medicine?.product_type) ?? 'Medicine'
+  const initialStrengthOptions = getStrengthOptions(
+    initialProductType === 'Medicine' ? medicine?.dosage_form || '' : ''
+  )
+  const initialStrength = medicine?.strength === 'N/A' ? '' : medicine?.strength || ''
+  const hasCustomStrength = Boolean(
+    initialStrength && !initialStrengthOptions.includes(initialStrength)
+  )
+  const [productType, setProductType] = useState<ProductType>(initialProductType)
   
   // Toast notification state
   const [toast, setToast] = useState<{ type: 'error' | 'success'; message: string } | null>(null)
@@ -145,10 +159,14 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
 
   const [classification, setClassification] = useState(medicine?.classification || 'Generic')
   const [category, setCategory] = useState(
-    medicine?.category || getDefaultCategory(productType)
+    medicine && !availableCategories.includes(medicine.category)
+      ? 'OTHER'
+      : medicine?.category || getDefaultCategory(productType)
   )
   const [dosageForm, setDosageForm] = useState(medicine?.dosage_form || '')
-  const [strength, setStrength] = useState(medicine?.strength || '')
+  const [strength, setStrength] = useState(
+    hasCustomStrength ? 'OTHER' : initialStrength
+  )
 
   // Generic names (support multiple)
   const [genericNames, setGenericNames] = useState<string[]>(() => {
@@ -165,9 +183,7 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
   const [showFormOther, setShowFormOther] = useState(
     medicine && !DOSAGE_FORMS.includes(medicine.dosage_form)
   )
-  const [showStrengthOther, setShowStrengthOther] = useState(
-    medicine ? !getStrengthOptions(medicine.dosage_form).includes(medicine.strength) : false
-  )
+  const [showStrengthOther, setShowStrengthOther] = useState(hasCustomStrength)
 
   const [categoryOther, setCategoryOther] = useState(
     medicine && !availableCategories.includes(medicine.category) ? medicine.category : ''
@@ -176,7 +192,7 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
     medicine && !DOSAGE_FORMS.includes(medicine.dosage_form) ? medicine.dosage_form : ''
   )
   const [strengthOther, setStrengthOther] = useState(
-    medicine && !getStrengthOptions(medicine.dosage_form).includes(medicine.strength) ? medicine.strength : ''
+    hasCustomStrength ? initialStrength : ''
   )
   const initialExpiryDate = medicine
     ? new Date(medicine.expiry_date).toISOString().split('T')[0] === NO_EXPIRY_DATE
@@ -190,6 +206,8 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
 
   // Derived state
   const isMedicineProduct = productType === 'Medicine'
+  const isStrengthSizeProduct = usesStrengthSizeOnly(productType)
+  const hasClassificationStep = isMedicineProduct || isStrengthSizeProduct
 
   const buildAuditHeaders = (): Record<string, string> => {
     const user = getStoredUser()
@@ -292,6 +310,8 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
         return
       }
 
+      const finalStrength = strength === 'OTHER' ? strengthOther.trim() : strength
+
       const parsedQuantity = Number(quantity)
       const parsedReorderLevel = Number(reorderLevel)
 
@@ -311,8 +331,8 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
         medicine_name: productName,
         generic_name: null,
         dosage_form: 'N/A',
-        strength: 'N/A',
-        category: category || 'Other',
+        strength: isStrengthSizeProduct ? finalStrength || 'N/A' : 'N/A',
+        category: 'Other',
         classification: 'N/A',
         product_type: productType,
         cost_price: parseFloat(formData.get('cost_price') as string) || 0,
@@ -460,10 +480,10 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-700">Step 1</p>
         <h2 className="mt-1 text-lg font-semibold text-slate-900">Choose the product type</h2>
         <p className="mt-1 text-sm text-slate-600">
-          Medicines have more fields. Other products only need name, price, and stock.
+          Choose where this product belongs. Medicine includes the complete clinical details.
         </p>
 
-        <div className="mt-4 grid grid-cols-2 gap-2 md:grid-cols-5">
+        <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {PRODUCT_TYPES.map((type) => (
             <label
               key={type}
@@ -478,7 +498,7 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
                 name="product_type"
                 value={type}
                 checked={productType === type}
-                onChange={(e) => setProductType(e.target.value)}
+                onChange={(e) => setProductType(e.target.value as ProductType)}
                 className="h-4 w-4"
               />
               <span className="text-sm font-medium text-slate-700">{type}</span>
@@ -498,7 +518,7 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
             <input
               type="text"
               name="medicine_name"
-              placeholder={productType === 'Medicine' ? 'e.g. Biogesic, Tempra' : 'e.g. Lavender Perfume, Moisturizer'}
+              placeholder={productType === 'Medicine' ? 'e.g. Biogesic, Tempra' : 'Enter product name'}
               defaultValue={medicine?.medicine_name}
               required
               className="input-field"
@@ -684,8 +704,44 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
         </section>
       )}
 
+      {isStrengthSizeProduct && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-700">Step 3</p>
+          <h2 className="mt-1 text-lg font-semibold text-slate-900">Medicine classification</h2>
+          <p className="mt-1 text-sm text-slate-600">Select a strength or package size if applicable. Leave it blank to save N/A.</p>
+
+          <div className="mt-4 max-w-xl">
+            <label className="mb-1 block text-sm font-medium text-slate-700">Strength / Size (Optional)</label>
+            <select
+              name="strength"
+              value={strength}
+              onChange={(e) => {
+                setStrength(e.target.value)
+                setShowStrengthOther(e.target.value === 'OTHER')
+              }}
+              className="input-field"
+            >
+              <option value="">N/A / Not applicable</option>
+              {getStrengthOptions('').map((option) => (
+                <option key={option} value={option}>{option}</option>
+              ))}
+              <option value="OTHER">Other (specify below)</option>
+            </select>
+            {showStrengthOther && (
+              <input
+                type="text"
+                placeholder="e.g. 75mL, 150g, 2%, small, box of 10"
+                value={strengthOther}
+                onChange={(e) => setStrengthOther(e.target.value)}
+                className="input-field mt-2"
+              />
+            )}
+          </div>
+        </section>
+      )}
+
       <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-700">Step {isMedicineProduct ? '4' : '3'}</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-700">Step {hasClassificationStep ? '4' : '3'}</p>
         <h2 className="mt-1 text-lg font-semibold text-slate-900">Pricing and stock</h2>
         <p className="mt-1 text-sm text-slate-600">These are the fields staff usually enter every time.</p>
 

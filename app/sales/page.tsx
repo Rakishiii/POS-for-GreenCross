@@ -4,8 +4,20 @@ import { useCallback, useEffect, useState } from 'react'
 import { buildActorHeaders } from '@/lib/client-auth'
 import { getStoredUser, type SessionUser } from '@/lib/session'
 import ErrorModal from '@/app/components/ErrorModal'
+import Pagination from '@/app/components/Pagination'
+import { getLocalDateInputValue } from '@/lib/shift-date'
 
 const SALES_AUTO_REFRESH_MS = 10000
+const PAGE_SIZE = 30
+
+type SalesPreset = 'today' | 'week' | 'month' | 'all' | 'custom'
+
+type PaginationMeta = {
+  page: number
+  limit: number
+  total: number
+  totalPages: number
+}
 
 interface SaleItem {
   id: string | number
@@ -48,6 +60,16 @@ export default function SalesPage() {
   const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null)
   const [modalTitle, setModalTitle] = useState<string | null>(null)
   const [modalMessage, setModalMessage] = useState<string | null>(null)
+  const [preset, setPreset] = useState<SalesPreset>('today')
+  const [dateFrom, setDateFrom] = useState(() => getLocalDateInputValue())
+  const [dateTo, setDateTo] = useState(() => getLocalDateInputValue())
+  const [page, setPage] = useState(1)
+  const [pagination, setPagination] = useState<PaginationMeta>({
+    page: 1,
+    limit: PAGE_SIZE,
+    total: 0,
+    totalPages: 1,
+  })
 
   const fetchSales = useCallback(async (options: { silent?: boolean } = {}) => {
     if (options.silent) {
@@ -55,10 +77,24 @@ export default function SalesPage() {
     }
 
     try {
-      const response = await fetch('/api/sales', { cache: 'no-store' })
+      const params = new URLSearchParams({
+        page: String(page),
+        limit: String(PAGE_SIZE),
+        preset,
+      })
+      if (preset === 'custom') {
+        if (dateFrom) params.set('dateFrom', dateFrom)
+        if (dateTo) params.set('dateTo', dateTo)
+      }
+
+      const response = await fetch(`/api/sales?${params.toString()}`, { cache: 'no-store' })
       if (!response.ok) throw new Error('Failed to fetch')
       const data = await response.json()
-      setSales(Array.isArray(data) ? data : [])
+      setSales(Array.isArray(data.items) ? data.items : [])
+      if (data.pagination) {
+        setPagination(data.pagination)
+        if (data.pagination.page !== page) setPage(data.pagination.page)
+      }
       setLastUpdatedAt(new Date())
     } catch (error) {
       console.error('Error fetching sales:', error)
@@ -69,10 +105,13 @@ export default function SalesPage() {
       setLoading(false)
       setRefreshing(false)
     }
-  }, [])
+  }, [dateFrom, dateTo, page, preset])
 
   useEffect(() => {
     setCurrentUser(getStoredUser())
+  }, [])
+
+  useEffect(() => {
     void fetchSales()
   }, [fetchSales])
 
@@ -93,6 +132,12 @@ export default function SalesPage() {
   }, [editingId, fetchSales, voidLoading, voidingSale])
 
   const canManage = ['Manager', 'Admin'].includes(currentUser?.role || '')
+  const today = getLocalDateInputValue()
+
+  function selectPreset(nextPreset: SalesPreset) {
+    setPreset(nextPreset)
+    setPage(1)
+  }
 
   async function voidSale(id: string | number) {
     if (!canManage) {
@@ -240,6 +285,69 @@ export default function SalesPage() {
       <div className="mb-4">
         <h1 className="text-2xl font-semibold text-slate-900">Sales History</h1>
         <p className="mt-1 text-sm text-slate-600">View and manage transactions</p>
+      </div>
+
+      <div className="card mb-4 p-3 sm:p-4">
+        <div className="flex flex-wrap gap-2">
+          {([
+            ['today', 'Today'],
+            ['week', 'This week'],
+            ['month', 'This month'],
+            ['all', 'All history'],
+            ['custom', 'Date range'],
+          ] as Array<[SalesPreset, string]>).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => selectPreset(value)}
+              className={`rounded-md px-3 py-1.5 text-sm font-semibold transition ${
+                preset === value
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {preset === 'custom' && (
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:max-w-xl">
+            <label className="text-sm font-semibold text-slate-700">
+              From
+              <input
+                type="date"
+                value={dateFrom}
+                max={dateTo || today}
+                onChange={(event) => {
+                  const value = event.target.value
+                  setDateFrom(value)
+                  if (dateTo && value > dateTo) setDateTo(value)
+                  setPage(1)
+                }}
+                className="input-field mt-1"
+              />
+            </label>
+            <label className="text-sm font-semibold text-slate-700">
+              To
+              <input
+                type="date"
+                value={dateTo}
+                min={dateFrom || undefined}
+                max={today}
+                onChange={(event) => {
+                  setDateTo(event.target.value)
+                  setPage(1)
+                }}
+                className="input-field mt-1"
+              />
+            </label>
+          </div>
+        )}
+
+        <p className="mt-3 text-xs text-slate-500">
+          {pagination.total} sale{pagination.total !== 1 ? 's' : ''} in this view
+        </p>
       </div>
 
       {!canManage ? (
@@ -426,6 +534,15 @@ export default function SalesPage() {
             </div>
             )
           })}
+          <Pagination
+            page={pagination.page}
+            totalPages={pagination.totalPages}
+            total={pagination.total}
+            pageSize={pagination.limit}
+            itemLabel="sales"
+            disabled={refreshing}
+            onPageChange={setPage}
+          />
         </div>
       )}
 

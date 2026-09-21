@@ -4,6 +4,22 @@ import { Fragment, useMemo, useState } from 'react'
 import { getPriceByMode, usePriceMode } from '@/lib/pricing'
 import Link from 'next/link'
 import DeleteButton from './DeleteButton'
+import Pagination from '@/app/components/Pagination'
+import { PRODUCT_TYPES } from '@/lib/product-types'
+
+export type MedicineFilters = {
+  searchQuery: string
+  productTypeFilter: string
+  classificationFilter: string
+  categoryFilter: string
+}
+
+type PaginationState = {
+  page: number
+  limit: number
+  total: number
+  totalPages: number
+}
 
 type Batch = {
   id: number
@@ -48,22 +64,51 @@ export default function MedicinesSearch({
   medicines,
   isAdmin,
   onUpdate,
+  filters,
+  onFiltersChange,
+  pagination,
+  categories: suppliedCategories,
+  onPageChange,
 }: {
   medicines: Medicine[]
   isAdmin: boolean
   onUpdate: () => void
+  filters?: MedicineFilters
+  onFiltersChange?: (filters: MedicineFilters) => void
+  pagination?: PaginationState
+  categories?: string[]
+  onPageChange?: (page: number) => void
 }) {
-  const [searchQuery, setSearchQuery] = useState('')
-  const [productTypeFilter, setProductTypeFilter] = useState('All')
-  const [classificationFilter, setClassificationFilter] = useState('All')
-  const [categoryFilter, setCategoryFilter] = useState('All')
+  const [localFilters, setLocalFilters] = useState<MedicineFilters>({
+    searchQuery: '',
+    productTypeFilter: 'All',
+    classificationFilter: 'All',
+    categoryFilter: 'All',
+  })
   const [expandedMedicineId, setExpandedMedicineId] = useState<number | null>(null)
   const now = new Date()
+  const activeFilters = filters ?? localFilters
+  const {
+    searchQuery,
+    productTypeFilter,
+    classificationFilter,
+    categoryFilter,
+  } = activeFilters
+  const serverFiltered = Boolean(filters && onFiltersChange && pagination && onPageChange)
 
   const categories = useMemo(
-    () => Array.from(new Set(medicines.map((medicine) => medicine.category))).sort(),
-    [medicines]
+    () => suppliedCategories ?? Array.from(new Set(medicines.map((medicine) => medicine.category))).sort(),
+    [medicines, suppliedCategories]
   )
+
+  const updateFilters = (updates: Partial<MedicineFilters>) => {
+    const nextFilters = { ...activeFilters, ...updates }
+    if (onFiltersChange) {
+      onFiltersChange(nextFilters)
+    } else {
+      setLocalFilters(nextFilters)
+    }
+  }
 
   const getGenericDisplay = (medicine: Medicine) => {
     if (Array.isArray(medicine.generic_names)) {
@@ -81,6 +126,8 @@ export default function MedicinesSearch({
   }
 
   const filteredMedicines = useMemo(() => {
+    if (serverFiltered) return medicines
+
     const lowerQuery = searchQuery.toLowerCase()
     return medicines.filter((med) => {
       const matchesSearch =
@@ -105,7 +152,7 @@ export default function MedicinesSearch({
 
       return matchesSearch && matchesProductType && matchesClassification && matchesCategory
     })
-  }, [searchQuery, medicines, productTypeFilter, classificationFilter, categoryFilter])
+  }, [searchQuery, medicines, productTypeFilter, classificationFilter, categoryFilter, serverFiltered])
 
   const formatCurrency = (value: number) =>
     new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(value)
@@ -120,6 +167,11 @@ export default function MedicinesSearch({
       month: 'short',
       day: 'numeric',
     })
+  }
+
+  const formatStrength = (value?: string | null) => {
+    const trimmed = value?.trim()
+    return trimmed && trimmed !== 'N/A' ? trimmed : 'N/A'
   }
 
   const getActiveBatches = (medicine: Medicine) =>
@@ -145,7 +197,7 @@ export default function MedicinesSearch({
               type="text"
               placeholder="Search medicine, generic, category..."
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => updateFilters({ searchQuery: e.target.value })}
               className="input-field"
             />
           </div>
@@ -156,15 +208,17 @@ export default function MedicinesSearch({
             </label>
             <select
               value={productTypeFilter}
-              onChange={(e) => setProductTypeFilter(e.target.value)}
+              onChange={(e) => updateFilters({
+                productTypeFilter: e.target.value,
+                classificationFilter: 'All',
+                categoryFilter: 'All',
+              })}
               className="input-field"
             >
               <option value="All">All types</option>
-              <option value="Medicine">Medicine</option>
-              <option value="Perfume">Perfume</option>
-              <option value="Skincare">Skincare</option>
-              <option value="Supplement">Supplement</option>
-              <option value="Other">Other</option>
+              {PRODUCT_TYPES.map((type) => (
+                <option key={type} value={type}>{type}</option>
+              ))}
             </select>
           </div>
 
@@ -174,7 +228,7 @@ export default function MedicinesSearch({
             </label>
             <select
               value={classificationFilter}
-              onChange={(e) => setClassificationFilter(e.target.value)}
+              onChange={(e) => updateFilters({ classificationFilter: e.target.value })}
               className="input-field"
             >
               <option value="All">All classifications</option>
@@ -189,7 +243,7 @@ export default function MedicinesSearch({
             </label>
             <select
               value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
+              onChange={(e) => updateFilters({ categoryFilter: e.target.value })}
               className="input-field"
             >
               <option value="All">All categories</option>
@@ -204,15 +258,17 @@ export default function MedicinesSearch({
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs text-slate-500">
-            {filteredMedicines.length} result{filteredMedicines.length !== 1 ? 's' : ''}
+            {pagination?.total ?? filteredMedicines.length} result{(pagination?.total ?? filteredMedicines.length) !== 1 ? 's' : ''}
           </p>
           <button
             type="button"
             onClick={() => {
-              setSearchQuery('')
-              setProductTypeFilter('All')
-              setClassificationFilter('All')
-              setCategoryFilter('All')
+              updateFilters({
+                searchQuery: '',
+                productTypeFilter: 'All',
+                classificationFilter: 'All',
+                categoryFilter: 'All',
+              })
             }}
             className="text-xs font-semibold text-emerald-700 hover:text-emerald-800"
           >
@@ -243,7 +299,7 @@ export default function MedicinesSearch({
                   Form
                 </th>
                 <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
-                  Strength
+                  Strength / Size
                 </th>
                 <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
                   Price
@@ -310,18 +366,26 @@ export default function MedicinesSearch({
                             {medicine.product_type}
                           </span>
                         </td>
-                        <td className="px-3 py-2 text-sm text-slate-600">{medicine.category}</td>
-                        <td className="px-3 py-2 text-sm">
-                          <span className={`rounded px-1.5 py-0.5 text-xs font-semibold ${
-                            medicine.classification === 'Generic'
-                              ? 'bg-blue-100 text-blue-700'
-                              : 'bg-purple-100 text-purple-700'
-                          }`}>
-                            {medicine.classification}
-                          </span>
+                        <td className="px-3 py-2 text-sm text-slate-600">
+                          {medicine.product_type === 'Medicine' ? medicine.category : '-'}
                         </td>
-                        <td className="px-3 py-2 text-sm text-slate-600">{medicine.dosage_form}</td>
-                        <td className="px-3 py-2 text-sm text-slate-600">{medicine.strength}</td>
+                        <td className="px-3 py-2 text-sm">
+                          {medicine.product_type === 'Medicine' ? (
+                            <span className={`rounded px-1.5 py-0.5 text-xs font-semibold ${
+                              medicine.classification === 'Generic'
+                                ? 'bg-blue-100 text-blue-700'
+                                : 'bg-purple-100 text-purple-700'
+                            }`}>
+                              {medicine.classification}
+                            </span>
+                          ) : '-'}
+                        </td>
+                        <td className="px-3 py-2 text-sm text-slate-600">
+                          {medicine.product_type === 'Medicine' ? medicine.dosage_form : '-'}
+                        </td>
+                        <td className="px-3 py-2 text-sm text-slate-600">
+                          {formatStrength(medicine.strength)}
+                        </td>
                         <td className="px-3 py-2 text-sm">
                           <div className="flex flex-col gap-0.5">
                             <span className="font-semibold text-emerald-700">
@@ -465,23 +529,27 @@ export default function MedicinesSearch({
                     }`}>
                       {medicine.product_type}
                     </span>
-                    <span className={`rounded px-1.5 py-0.5 text-xs font-semibold ${
-                      medicine.classification === 'Generic' 
-                        ? 'bg-blue-100 text-blue-700' 
-                        : 'bg-purple-100 text-purple-700'
-                    }`}>
-                      {medicine.classification}
-                    </span>
+                    {medicine.product_type === 'Medicine' && (
+                      <span className={`rounded px-1.5 py-0.5 text-xs font-semibold ${
+                        medicine.classification === 'Generic'
+                          ? 'bg-blue-100 text-blue-700'
+                          : 'bg-purple-100 text-purple-700'
+                      }`}>
+                        {medicine.classification}
+                      </span>
+                    )}
                   </div>
 
                   <div className="mb-2 grid grid-cols-2 gap-2 text-xs">
+                    {medicine.product_type === 'Medicine' && (
+                      <div className="rounded bg-slate-50 p-2">
+                        <p className="text-slate-600">Category</p>
+                        <p className="font-medium text-slate-900">{medicine.category}</p>
+                      </div>
+                    )}
                     <div className="rounded bg-slate-50 p-2">
-                      <p className="text-slate-600">Category</p>
-                      <p className="font-medium text-slate-900">{medicine.category}</p>
-                    </div>
-                    <div className="rounded bg-slate-50 p-2">
-                      <p className="text-slate-600">Strength</p>
-                      <p className="font-medium text-slate-900">{medicine.strength}</p>
+                      <p className="text-slate-600">Strength / Size</p>
+                      <p className="font-medium text-slate-900">{formatStrength(medicine.strength)}</p>
                     </div>
                     <div className="rounded bg-slate-50 p-2">
                       <p className="text-slate-600">Price</p>
@@ -587,6 +655,16 @@ export default function MedicinesSearch({
           )}
         </div>
       </div>
+      {pagination && onPageChange && (
+        <Pagination
+          page={pagination.page}
+          totalPages={pagination.totalPages}
+          total={pagination.total}
+          pageSize={pagination.limit}
+          itemLabel="inventory items"
+          onPageChange={onPageChange}
+        />
+      )}
     </div>
   )
 }

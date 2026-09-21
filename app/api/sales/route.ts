@@ -2,6 +2,7 @@ import { prisma } from '@/lib/prisma'
 import { isPromotionActive, parsePromotionRule } from '@/lib/promotions'
 import { NextRequest, NextResponse } from 'next/server'
 import { Prisma } from '@prisma/client'
+import { buildPaginationMeta, parsePagination } from '@/lib/pagination'
 
 type BatchStockRecord = {
   id: number
@@ -243,9 +244,65 @@ function parseSaleId(rawId: string) {
   return Number.isInteger(saleId) ? saleId : null
 }
 
-export async function GET() {
+function parseDateKey(value: string | null) {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
+  const [year, month, day] = value.split('-').map(Number)
+  const parsed = new Date(year, month - 1, day)
+
+  if (
+    parsed.getFullYear() !== year ||
+    parsed.getMonth() !== month - 1 ||
+    parsed.getDate() !== day
+  ) {
+    return null
+  }
+
+  return parsed
+}
+
+function getSalesDateRange(searchParams: URLSearchParams) {
+  const preset = searchParams.get('preset') || 'today'
+  const now = new Date()
+
+  if (preset === 'all') return { preset, start: null, end: null }
+
+  if (preset === 'custom') {
+    const start = parseDateKey(searchParams.get('dateFrom'))
+    const selectedEnd = parseDateKey(searchParams.get('dateTo'))
+    const end = selectedEnd ? new Date(selectedEnd) : null
+    if (end) end.setDate(end.getDate() + 1)
+    return { preset, start, end }
+  }
+
+  let start = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  if (preset === 'week') {
+    start.setDate(start.getDate() - start.getDay())
+  } else if (preset === 'month') {
+    start = new Date(now.getFullYear(), now.getMonth(), 1)
+  }
+
+  return { preset, start, end: null }
+}
+
+export async function GET(request: NextRequest) {
   try {
+    const { searchParams } = new URL(request.url)
+    const { page, limit } = parsePagination(searchParams)
+    const dateRange = getSalesDateRange(searchParams)
+    const where: Prisma.SaleWhereInput =
+      dateRange.start || dateRange.end
+        ? {
+            sale_date: {
+              ...(dateRange.start ? { gte: dateRange.start } : {}),
+              ...(dateRange.end ? { lt: dateRange.end } : {}),
+            },
+          }
+        : {}
+
+    const total = await prisma.sale.count({ where })
+    const pagination = buildPaginationMeta(total, page, limit)
     const sales = await prisma.sale.findMany({
+      where,
       include: {
         user: true,
         items: {
@@ -257,6 +314,8 @@ export async function GET() {
       orderBy: {
         sale_date: 'desc',
       },
+      skip: (pagination.page - 1) * limit,
+      take: limit,
     })
 
     const formatted = sales.map((sale) => ({
@@ -285,7 +344,15 @@ export async function GET() {
       })),
     }))
 
-    return NextResponse.json(formatted)
+    return NextResponse.json({
+      items: formatted,
+      pagination,
+      filters: {
+        preset: dateRange.preset,
+        dateFrom: searchParams.get('dateFrom') || '',
+        dateTo: searchParams.get('dateTo') || '',
+      },
+    })
   } catch (error) {
     console.error('Error fetching sales:', error)
     return NextResponse.json({ error: 'Failed to fetch sales' }, { status: 500 })

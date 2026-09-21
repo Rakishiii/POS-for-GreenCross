@@ -1,0 +1,163 @@
+import { prisma } from '@/lib/prisma'
+
+const MONTH_PATTERN = /^(\d{4})-(\d{2})$/
+
+export type MonthlySalesReport = {
+  month: string
+  monthLabel: string
+  start: Date
+  end: Date
+  totalSales: number
+  cashSales: number
+  nonCashSales: number
+  voidedSales: number
+  totalDiscounts: number
+  costOfGoods: number
+  grossProfit: number
+  completedTransactions: number
+  voidedTransactions: number
+  topMedicines: Array<{
+    medicineId: number
+    medicineName: string
+    quantity: number
+    revenue: number
+  }>
+}
+
+export function getCurrentMonthKey(now = new Date()) {
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+}
+
+export function parseMonthRange(rawMonth: string | null) {
+  const month = rawMonth || getCurrentMonthKey()
+  const match = MONTH_PATTERN.exec(month)
+
+  if (!match) {
+    return { ok: false, error: 'Month must use YYYY-MM format.' } as const
+  }
+
+  const year = Number(match[1])
+  const monthIndex = Number(match[2]) - 1
+  if (year < 2000 || year > 2100 || monthIndex < 0 || monthIndex > 11) {
+    return { ok: false, error: 'Enter a valid month.' } as const
+  }
+
+  const start = new Date(year, monthIndex, 1)
+  const end = new Date(year, monthIndex + 1, 1)
+
+  return {
+    ok: true,
+    month,
+    start,
+    end,
+    monthLabel: start.toLocaleDateString('en-PH', {
+      year: 'numeric',
+      month: 'long',
+    }),
+  } as const
+}
+
+export async function loadMonthlySalesReport(rawMonth: string | null) {
+  const range = parseMonthRange(rawMonth)
+  if (!range.ok) return { error: range.error } as const
+
+  const sales = await prisma.sale.findMany({
+    where: {
+      sale_date: {
+        gte: range.start,
+        lt: range.end,
+      },
+    },
+    orderBy: { sale_date: 'asc' },
+    include: {
+      user: {
+        select: {
+          id: true,
+          name: true,
+          role: true,
+        },
+      },
+      items: {
+        include: {
+          medicine: {
+            select: {
+              id: true,
+              medicine_name: true,
+            },
+          },
+        },
+      },
+    },
+  })
+
+  const completedSales = sales.filter((sale) => sale.status !== 'VOIDED')
+  const voidedSales = sales.filter((sale) => sale.status === 'VOIDED')
+  const medicineTotals = new Map<number, {
+    medicineId: number
+    medicineName: string
+    quantity: number
+    revenue: number
+  }>()
+
+  let totalSales = 0
+  let cashSales = 0
+  let nonCashSales = 0
+  let totalDiscounts = 0
+  let costOfGoods = 0
+
+  for (const sale of completedSales) {
+    totalSales += sale.final_amount
+    totalDiscounts += sale.discount_amount
+
+    if (sale.payment_method.trim().toLowerCase() === 'cash') {
+      cashSales += sale.final_amount
+    } else {
+      nonCashSales += sale.final_amount
+    }
+
+    for (const item of sale.items) {
+      const quantity = Number(item.quantity || 0)
+      const stockQuantity = Number(item.stock_quantity || quantity)
+      const originalPrice = Number(item.original_price || item.price || 0)
+      const price = Number(item.price || 0)
+      const itemRevenue = price * quantity
+
+      totalDiscounts += Math.max(0, originalPrice - price) * quantity
+      costOfGoods += Number(item.cost_price_at_sale || 0) * stockQuantity
+
+      const current = medicineTotals.get(item.medicine_id) ?? {
+        medicineId: item.medicine_id,
+        medicineName: item.medicine.medicine_name,
+        quantity: 0,
+        revenue: 0,
+      }
+      current.quantity += quantity
+      current.revenue += itemRevenue
+      medicineTotals.set(item.medicine_id, current)
+    }
+  }
+
+  const report: MonthlySalesReport = {
+    month: range.month,
+    monthLabel: range.monthLabel,
+    start: range.start,
+    end: range.end,
+    totalSales,
+    cashSales,
+    nonCashSales,
+    voidedSales: voidedSales.reduce((sum, sale) => sum + sale.final_amount, 0),
+    totalDiscounts,
+    costOfGoods,
+    grossProfit: totalSales - costOfGoods,
+    completedTransactions: completedSales.length,
+    voidedTransactions: voidedSales.length,
+    topMedicines: Array.from(medicineTotals.values())
+      .sort((a, b) => b.quantity - a.quantity || b.revenue - a.revenue || a.medicineName.localeCompare(b.medicineName))
+      .slice(0, 10),
+  }
+
+  return {
+    report,
+    sales,
+  } as const
+}

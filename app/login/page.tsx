@@ -2,7 +2,7 @@
 
 import { type FormEvent, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { getStoredUser, setStoredUser } from '@/lib/session'
+import { consumeLogoutMessage, getStoredUser, setStoredUser } from '@/lib/session'
 import ErrorModal from '@/app/components/ErrorModal'
 
 export default function LoginPage() {
@@ -12,10 +12,17 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false)
   const [sessionChecked, setSessionChecked] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [noticeMessage, setNoticeMessage] = useState<string | null>(null)
 
   useEffect(() => {
+    const storedUser = getStoredUser()
+    const logoutMessage = consumeLogoutMessage()
+    if (logoutMessage) {
+      setNoticeMessage(logoutMessage)
+    }
+
     setSessionChecked(true)
-    if (getStoredUser()) {
+    if (storedUser) {
       router.replace('/dashboard')
     }
   }, [router])
@@ -68,6 +75,11 @@ export default function LoginPage() {
         </p>
         <h1 className="mt-2 text-3xl font-semibold text-slate-900">Login</h1>
         <p className="mt-1 text-sm text-slate-600">Enter your email and password to continue.</p>
+        {noticeMessage && (
+          <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900">
+            {noticeMessage}
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>

@@ -26,6 +26,7 @@ type AuditChanges = Record<string, AuditChangeEntry> & {
     reorder_level: number
     requires_prescription: boolean
     supplier_id: number | null
+    active_batch_ids?: number[]
   }
 }
 
@@ -132,6 +133,10 @@ async function rollbackMedicineEdit(tx: any, log: { medicine_id: number | null; 
   })
 
   if (activeBatches.length === 1) {
+    const rollbackStock = changes.quantity_in_stock
+      ? Number(changes.quantity_in_stock.old)
+      : null
+
     await tx.batch.update({
       where: { id: activeBatches[0].id },
       data: {
@@ -141,6 +146,12 @@ async function rollbackMedicineEdit(tx: any, log: { medicine_id: number | null; 
         reseller_price: changes.reseller_price ? Number(changes.reseller_price.old) : activeBatches[0].reseller_price,
         selling_price: changes.selling_price ? Number(changes.selling_price.old) : activeBatches[0].selling_price,
         supplier_id: changes.supplier_id ? (changes.supplier_id.old === null ? null : Number(changes.supplier_id.old)) : activeBatches[0].supplier_id,
+        ...(rollbackStock !== null
+          ? {
+              quantity_received: Math.max(activeBatches[0].quantity_received, rollbackStock),
+              quantity_remaining: rollbackStock,
+            }
+          : {}),
       },
     })
   }
@@ -200,35 +211,62 @@ async function restoreDeletedMedicine(tx: any, log: { medicine_id: number | null
     throw new Error('Deleted medicine payload not found')
   }
 
-  if (log.medicine_id) {
-    const existing = await tx.medicine.findUnique({ where: { id: log.medicine_id } })
-    if (existing) {
-      throw new Error('Medicine already exists')
-    }
+  const medicineData = {
+    medicine_name: deleted.name,
+    generic_name: deleted.generic_name,
+    generic_names: deleted.generic_names ? JSON.stringify(deleted.generic_names) : null,
+    dosage_form: deleted.dosage_form,
+    strength: deleted.strength,
+    category: deleted.category,
+    classification: deleted.classification,
+    product_type: deleted.product_type,
+    cost_price: deleted.cost_price,
+    wholesaler_price: deleted.wholesaler_price,
+    reseller_price: deleted.reseller_price,
+    selling_price: deleted.selling_price,
+    quantity_in_stock: deleted.quantity_in_stock,
+    expiry_date: asDateOrFallback(deleted.expiry_date),
+    reorder_level: deleted.reorder_level,
+    requires_prescription: deleted.requires_prescription,
+    supplier_id: deleted.supplier_id,
+    is_active: true,
   }
 
-  await tx.medicine.create({
-    data: {
-      id: log.medicine_id ?? undefined,
-      medicine_name: deleted.name,
-      generic_name: deleted.generic_name,
-      generic_names: deleted.generic_names ? JSON.stringify(deleted.generic_names) : null,
-      dosage_form: deleted.dosage_form,
-      strength: deleted.strength,
-      category: deleted.category,
-      classification: deleted.classification,
-      product_type: deleted.product_type,
-      cost_price: deleted.cost_price,
-      wholesaler_price: deleted.wholesaler_price,
-      reseller_price: deleted.reseller_price,
-      selling_price: deleted.selling_price,
-      quantity_in_stock: deleted.quantity_in_stock,
-      expiry_date: asDateOrFallback(deleted.expiry_date),
-      reorder_level: deleted.reorder_level,
-      requires_prescription: deleted.requires_prescription,
-      supplier_id: deleted.supplier_id,
-    },
-  })
+  const existing = log.medicine_id
+    ? await tx.medicine.findUnique({ where: { id: log.medicine_id } })
+    : null
+
+  if (existing?.is_active) {
+    throw new Error('Medicine already exists')
+  }
+
+  if (existing) {
+    await tx.medicine.update({
+      where: { id: existing.id },
+      data: medicineData,
+    })
+  } else {
+    await tx.medicine.create({
+      data: {
+        id: log.medicine_id ?? undefined,
+        ...medicineData,
+      },
+    })
+  }
+
+  const activeBatchIds = Array.isArray(deleted.active_batch_ids)
+    ? deleted.active_batch_ids.filter((id: unknown) => Number.isInteger(id))
+    : []
+
+  if (activeBatchIds.length > 0 && log.medicine_id) {
+    await tx.batch.updateMany({
+      where: {
+        id: { in: activeBatchIds },
+        medicine_id: log.medicine_id,
+      },
+      data: { is_active: true },
+    })
+  }
 }
 
 export async function DELETE(
@@ -262,6 +300,13 @@ export async function DELETE(
     if (log.action === 'STOCK_ADJUSTMENT') {
       return NextResponse.json(
         { error: 'Stock adjustment audit logs cannot be deleted.' },
+        { status: 400 }
+      )
+    }
+
+    if (log.action === 'EXPORT') {
+      return NextResponse.json(
+        { error: 'Archive export audit logs cannot be deleted.' },
         { status: 400 }
       )
     }

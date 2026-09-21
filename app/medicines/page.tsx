@@ -17,13 +17,13 @@ export default function MedicinesPage() {
     <div>
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900">Medicines</h1>
-          <p className="mt-1 text-sm text-slate-600">Add and manage medicine inventory</p>
+          <h1 className="text-2xl font-semibold text-slate-900">Products</h1>
+          <p className="mt-1 text-sm text-slate-600">Add and manage pharmacy products</p>
         </div>
         {canManage ? (
           <div className="flex flex-col gap-2 sm:flex-row">
             <Link href="/medicines/add" className="btn-primary">
-              + Add Medicine
+              + Add Product
             </Link>
             <Link href="/medicines/add-batch" className="btn btn-secondary">
               + Add Batch
@@ -38,7 +38,7 @@ export default function MedicinesPage() {
             Read Only
           </p>
           <p className="mt-1 text-sm font-medium text-slate-700">
-            Sign in as Pharmacist, Manager, or Admin to add medicines.
+            Sign in as Pharmacist, Manager, or Admin to add products.
           </p>
         </div>
       )}
@@ -47,7 +47,7 @@ export default function MedicinesPage() {
         <h2 className="mb-3 font-semibold text-slate-900">Quick Tips</h2>
         <ul className="space-y-2 text-sm text-slate-700">
           <li>• Use <strong>Inventory</strong> tab to search and check stock levels</li>
-          <li>• Click <strong>Add Medicine</strong> to add new products to the system</li>
+          <li>• Click <strong>Add Product</strong> to add new products to the system</li>
           <li>• Click <strong>Add Batch</strong> when new stock arrives from a supplier. It updates stock, expiry, and live prices for the existing medicine.</li>
           <li>• Select from dropdowns (Category, Form, Strength) for consistency</li>
           <li>• Use "Other" option for uncommon values</li>

@@ -37,7 +37,8 @@ export default function DeleteButton({
           router.refresh()
         }
       } else {
-        alert('Failed to delete medicine')
+        const payload = await res.json().catch(() => null)
+        alert(payload?.error || 'Failed to delete medicine')
       }
     } catch (error) {
       alert('Error deleting medicine')

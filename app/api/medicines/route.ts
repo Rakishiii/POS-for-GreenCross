@@ -2,48 +2,120 @@ import { prisma } from '@/lib/prisma'
 import { NextRequest, NextResponse } from 'next/server'
 import { parseIntegerInRange } from '@/lib/validation'
 import { requireMinimumRole } from '@/lib/server-auth'
+import { Prisma } from '@prisma/client'
+import { buildPaginationMeta, parsePagination } from '@/lib/pagination'
+import { normalizeProductDetails } from '@/lib/product-types'
 
-export async function GET() {
+function parseGenericNames(value: string | null) {
+  if (!value) return null
+
   try {
+    const parsed = JSON.parse(value)
+    return Array.isArray(parsed) ? parsed : [value]
+  } catch {
+    return value
+      .split(',')
+      .map((entry) => entry.trim())
+      .filter(Boolean)
+  }
+}
+
+const medicineInclude = {
+  supplier: {
+    select: { supplier_name: true },
+  },
+  batches: {
+    where: { is_active: true },
+    orderBy: { expiry_date: 'asc' },
+    select: {
+      id: true,
+      medicine_id: true,
+      batch_number: true,
+      expiry_date: true,
+      supplier_id: true,
+      cost_price: true,
+      wholesaler_price: true,
+      reseller_price: true,
+      selling_price: true,
+      quantity_received: true,
+      quantity_remaining: true,
+      date_received: true,
+      notes: true,
+      is_active: true,
+      created_at: true,
+      updated_at: true,
+      supplier: {
+        select: { supplier_name: true },
+      },
+    },
+  },
+} satisfies Prisma.MedicineInclude
+
+export async function GET(request: NextRequest) {
+  try {
+    const { searchParams } = new URL(request.url)
+    const paginated = searchParams.has('page') || searchParams.has('limit')
+    const search = searchParams.get('search')?.trim() || ''
+    const productType = searchParams.get('productType')?.trim() || ''
+    const classification = searchParams.get('classification')?.trim() || ''
+    const category = searchParams.get('category')?.trim() || ''
+    const where: Prisma.MedicineWhereInput = {
+      is_active: true,
+      ...(search
+        ? {
+            OR: [
+              { medicine_name: { contains: search } },
+              { generic_name: { contains: search } },
+              { generic_names: { contains: search } },
+              { category: { contains: search } },
+              { product_type: { contains: search } },
+            ],
+          }
+        : {}),
+      ...(productType && productType !== 'All' ? { product_type: productType } : {}),
+      ...(classification && classification !== 'All' ? { classification } : {}),
+      ...(category && category !== 'All' ? { category } : {}),
+    }
+
+    if (paginated) {
+      const { page, limit } = parsePagination(searchParams)
+      const [total, categoryRows] = await Promise.all([
+        prisma.medicine.count({ where }),
+        prisma.medicine.findMany({
+          where: { is_active: true },
+          distinct: ['category'],
+          select: { category: true },
+          orderBy: { category: 'asc' },
+        }),
+      ])
+      const pagination = buildPaginationMeta(total, page, limit)
+      const medicines = await prisma.medicine.findMany({
+        where,
+        include: medicineInclude,
+        orderBy: { medicine_name: 'asc' },
+        skip: (pagination.page - 1) * limit,
+        take: limit,
+      })
+
+      return NextResponse.json({
+        items: medicines.map((medicine) => ({
+          ...medicine,
+          generic_names: parseGenericNames(medicine.generic_names),
+        })),
+        pagination,
+        categories: categoryRows.map((entry) => entry.category),
+      })
+    }
+
     const medicines = await prisma.medicine.findMany({
       where: { is_active: true },
-      include: {
-        supplier: {
-          select: { supplier_name: true },
-        },
-        batches: {
-          where: { is_active: true },
-          orderBy: { expiry_date: 'asc' },
-          select: {
-            id: true,
-            medicine_id: true,
-            batch_number: true,
-            expiry_date: true,
-            supplier_id: true,
-            cost_price: true,
-            wholesaler_price: true,
-            reseller_price: true,
-            selling_price: true,
-            quantity_received: true,
-            quantity_remaining: true,
-            date_received: true,
-            notes: true,
-            is_active: true,
-            created_at: true,
-            updated_at: true,
-            supplier: {
-              select: { supplier_name: true },
-            },
-          },
-        },
-      },
+      include: medicineInclude,
       orderBy: { medicine_name: 'asc' },
     })
 
-    // parse stored JSON strings for generic_names (if present)
     const parsed = medicines.map(m => ({
       ...m,
-      generic_names: m.generic_names ? JSON.parse(m.generic_names as string) : null,
+      generic_names: parseGenericNames(m.generic_names),
     }))
 
     return NextResponse.json(parsed)
@@ -59,6 +131,10 @@ export async function POST(request: NextRequest) {
     if (access.response) return access.response
 
     const data = await request.json()
+    const productDetails = normalizeProductDetails(data)
+    if ('error' in productDetails) {
+      return NextResponse.json({ error: productDetails.error }, { status: 400 })
+    }
 
     // Validate required fields
     if (!data.medicine_name) {
@@ -112,11 +188,11 @@ export async function POST(request: NextRequest) {
           generic_names: Array.isArray(data.generic_names)
             ? JSON.stringify(data.generic_names)
             : (data.generic_name ? JSON.stringify([data.generic_name]) : null),
-          dosage_form: data.dosage_form || 'N/A',
-          strength: data.strength || 'N/A',
-          category: data.category || 'Other',
-          classification: data.classification || 'N/A',
-          product_type: data.product_type || 'Medicine',
+          dosage_form: productDetails.value.dosage_form,
+          strength: productDetails.value.strength,
+          category: productDetails.value.category,
+          classification: productDetails.value.classification,
+          product_type: productDetails.value.product_type,
           cost_price: data.cost_price || 0,
           wholesaler_price: data.wholesaler_price || 0,
           reseller_price: data.reseller_price || 0,
@@ -124,7 +200,7 @@ export async function POST(request: NextRequest) {
           quantity_in_stock: stockQuantity.value,
           expiry_date: data.expiry_date ? new Date(data.expiry_date) : new Date('9999-12-31'),
           reorder_level: reorderLevel.value,
-          requires_prescription: data.requires_prescription || false,
+          requires_prescription: productDetails.value.requires_prescription,
           supplier_id: supplierId,
         },
       })

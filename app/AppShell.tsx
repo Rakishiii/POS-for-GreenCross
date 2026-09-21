@@ -5,9 +5,16 @@ import { useEffect, useMemo, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { DesktopSidebarLinks, MobileTopLinks } from './SidebarLinks'
 import { usePriceMode } from '@/lib/pricing'
-import { clearStoredUser, getStoredUser, type SessionUser } from '@/lib/session'
+import {
+  clearStoredUser,
+  getStoredSessionStatus,
+  touchStoredSessionActivity,
+  type SessionUser,
+} from '@/lib/session'
 
 const AUTH_PATHS = ['/login', '/signup']
+const SESSION_CHECK_INTERVAL_MS = 15000
+const ACTIVITY_TOUCH_THROTTLE_MS = 15000
 
 function isAuthPath(pathname: string) {
   return AUTH_PATHS.includes(pathname)
@@ -40,18 +47,19 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   const authPage = useMemo(() => isAuthPath(pathname), [pathname])
   const canChangePriceMode = currentUser ? ['Admin', 'Manager'].includes(currentUser.role) : false
+  const currentUserKey = currentUser ? `${currentUser.id}:${currentUser.role}` : ''
 
   // First effect: initialize session from localStorage (runs once)
   useEffect(() => {
-    const storedUser = getStoredUser()
-    setCurrentUser(storedUser)
+    const status = getStoredSessionStatus()
+    setCurrentUser(status.user)
     setSessionInitialized(true)
 
     const onStorage = () => {
-      setCurrentUser(getStoredUser())
+      setCurrentUser(getStoredSessionStatus().user)
     }
     const onFocus = () => {
-      setCurrentUser(getStoredUser())
+      setCurrentUser(getStoredSessionStatus().user)
     }
 
     window.addEventListener('storage', onStorage)
@@ -62,6 +70,61 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       window.removeEventListener('focus', onFocus)
     }
   }, [])
+
+  useEffect(() => {
+    if (!sessionInitialized || authPage || !currentUser) return
+
+    let lastTouch = 0
+
+    const syncSession = () => {
+      const status = getStoredSessionStatus()
+      if (!status.user) {
+        setCurrentUser(null)
+        router.replace('/login')
+        return false
+      }
+
+      setCurrentUser((existing) => {
+        if (
+          existing &&
+          existing.id === status.user!.id &&
+          existing.email === status.user!.email &&
+          existing.name === status.user!.name &&
+          existing.role === status.user!.role
+        ) {
+          return existing
+        }
+
+        return status.user
+      })
+      return true
+    }
+
+    const markActivity = () => {
+      if (!syncSession()) return
+
+      const now = Date.now()
+      if (now - lastTouch < ACTIVITY_TOUCH_THROTTLE_MS) return
+      lastTouch = now
+
+      const user = touchStoredSessionActivity()
+      if (!user) {
+        setCurrentUser(null)
+        router.replace('/login')
+      }
+    }
+
+    const intervalId = window.setInterval(syncSession, SESSION_CHECK_INTERVAL_MS)
+    const events: Array<keyof WindowEventMap> = ['pointerdown', 'keydown', 'touchstart', 'wheel']
+    events.forEach((eventName) => window.addEventListener(eventName, markActivity, { passive: true }))
+
+    syncSession()
+
+    return () => {
+      window.clearInterval(intervalId)
+      events.forEach((eventName) => window.removeEventListener(eventName, markActivity))
+    }
+  }, [authPage, currentUser, currentUserKey, router, sessionInitialized])
 
   useEffect(() => {
     const shouldClearRuntimeCaches =
@@ -137,29 +200,29 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen md:flex">
-      <aside className="hidden w-64 border-r border-emerald-700/60 bg-gradient-to-b from-emerald-800 via-emerald-700 to-green-700 p-4 text-white md:flex md:flex-col md:sticky md:top-0 md:h-screen">
-        <Link href="/dashboard" className="flex items-center justify-center px-2 py-2">
+      <aside className="hidden w-64 border-r border-emerald-700/60 bg-gradient-to-b from-emerald-800 via-emerald-700 to-green-700 p-4 text-white md:sticky md:top-0 md:flex md:h-[100dvh] md:flex-col md:overflow-hidden">
+        <Link href="/dashboard" className="flex shrink-0 items-center justify-center px-2 py-1">
           <img
             src="/icons/greencross-pill-logo.png"
             alt="Green Cross Drug Store"
             width={220}
             height={86}
-            className="h-auto max-h-20 w-full object-contain"
+            className="h-auto max-h-16 w-full object-contain xl:max-h-20"
             style={{ display: 'block', width: '100%', maxWidth: '220px', height: 'auto', objectFit: 'contain' }}
           />
         </Link>
 
-        <div className="mt-5">
+        <div className="mt-4 min-h-0 flex-1 overflow-y-auto pr-1">
           <DesktopSidebarLinks currentUser={currentUser} />
           {canChangePriceMode && (
-            <div className="mt-4">
+            <div className="mt-3">
               <label htmlFor="desktop-price-mode" className="mb-1 block text-xs font-semibold uppercase tracking-wide text-emerald-200">Price mode</label>
               <PriceModeSelector id="desktop-price-mode" />
             </div>
           )}
         </div>
 
-        <div className="mt-auto rounded-xl border border-emerald-400/30 bg-emerald-950/20 p-3">
+        <div className="mt-3 shrink-0 rounded-xl border border-emerald-400/30 bg-emerald-950/20 p-3">
           <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-emerald-100/70">
             Signed in as
           </p>

@@ -1,9 +1,13 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { getStoredUser, type SessionUser } from '@/lib/session'
 import { buildActorHeaders } from '@/lib/client-auth'
 import ConfirmModal from '@/app/components/ConfirmModal'
+import Pagination from '@/app/components/Pagination'
+
+const PAGE_SIZE = 30
+type AuditFilter = 'ALL' | 'EDIT' | 'DELETE' | 'VOID' | 'STOCK_ADJUSTMENT' | 'EXPORT'
 
 interface AuditLog {
   id: number
@@ -18,23 +22,41 @@ interface AuditLog {
 export default function AuditLogPage() {
   const [logs, setLogs] = useState<AuditLog[]>([])
   const [loading, setLoading] = useState(true)
-  const [filter, setFilter] = useState<'ALL' | 'EDIT' | 'DELETE' | 'VOID' | 'STOCK_ADJUSTMENT'>('ALL')
+  const [filter, setFilter] = useState<AuditFilter>('ALL')
   const [currentUser, setCurrentUser] = useState<SessionUser | null>(null)
   const [pendingDeleteLog, setPendingDeleteLog] = useState<AuditLog | null>(null)
   const [deleteLoading, setDeleteLoading] = useState(false)
   const [message, setMessage] = useState('')
   const [messageTone, setMessageTone] = useState<'success' | 'error'>('success')
+  const [page, setPage] = useState(1)
+  const [pagination, setPagination] = useState({
+    page: 1,
+    limit: PAGE_SIZE,
+    total: 0,
+    totalPages: 1,
+  })
+  const [counts, setCounts] = useState<Record<string, number>>({ ALL: 0 })
 
   useEffect(() => {
     setCurrentUser(getStoredUser())
-    fetchLogs()
   }, [])
 
-  async function fetchLogs() {
+  const fetchLogs = useCallback(async () => {
     try {
-      const response = await fetch('/api/audit-logs', { cache: 'no-store' })
+      const params = new URLSearchParams({
+        page: String(page),
+        limit: String(PAGE_SIZE),
+        action: filter,
+      })
+      const response = await fetch(`/api/audit-logs?${params.toString()}`, { cache: 'no-store' })
       const data = await response.json()
-      setLogs(Array.isArray(data) ? data : [])
+      if (!response.ok) throw new Error(data.error || 'Failed to fetch logs')
+      setLogs(Array.isArray(data.items) ? data.items : [])
+      setCounts(data.counts || { ALL: 0 })
+      if (data.pagination) {
+        setPagination(data.pagination)
+        if (data.pagination.page !== page) setPage(data.pagination.page)
+      }
     } catch (error) {
       console.error('Error fetching logs:', error)
       setMessageTone('error')
@@ -42,7 +64,11 @@ export default function AuditLogPage() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [filter, page])
+
+  useEffect(() => {
+    void fetchLogs()
+  }, [fetchLogs])
 
   const canManage = ['Manager', 'Admin'].includes(currentUser?.role || '')
 
@@ -104,7 +130,10 @@ export default function AuditLogPage() {
     }
   }
 
-  const filteredLogs = filter === 'ALL' ? logs : logs.filter((log) => log.action === filter)
+  function selectFilter(nextFilter: AuditFilter) {
+    setFilter(nextFilter)
+    setPage(1)
+  }
 
   function formatChangeLabel(key: string) {
     return key
@@ -218,52 +247,60 @@ export default function AuditLogPage() {
 
       <div className="mb-4 flex flex-wrap gap-2">
         <button
-          onClick={() => setFilter('ALL')}
+          onClick={() => selectFilter('ALL')}
           className={`rounded-md px-3 py-1.5 text-sm font-medium ${
             filter === 'ALL' ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-700'
           }`}
         >
-          All ({logs.length})
+          All ({counts.ALL || 0})
         </button>
         <button
-          onClick={() => setFilter('EDIT')}
+          onClick={() => selectFilter('EDIT')}
           className={`rounded-md px-3 py-1.5 text-sm font-medium ${
             filter === 'EDIT' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700'
           }`}
         >
-          Edits ({logs.filter((log) => log.action === 'EDIT').length})
+          Edits ({counts.EDIT || 0})
         </button>
         <button
-          onClick={() => setFilter('DELETE')}
+          onClick={() => selectFilter('DELETE')}
           className={`rounded-md px-3 py-1.5 text-sm font-medium ${
             filter === 'DELETE' ? 'bg-red-600 text-white' : 'bg-slate-100 text-slate-700'
           }`}
         >
-          Deletions ({logs.filter((log) => log.action === 'DELETE').length})
+          Deletions ({counts.DELETE || 0})
         </button>
         <button
-          onClick={() => setFilter('VOID')}
+          onClick={() => selectFilter('VOID')}
           className={`rounded-md px-3 py-1.5 text-sm font-medium ${
             filter === 'VOID' ? 'bg-red-700 text-white' : 'bg-slate-100 text-slate-700'
           }`}
         >
-          Voids ({logs.filter((log) => log.action === 'VOID').length})
+          Voids ({counts.VOID || 0})
         </button>
         <button
-          onClick={() => setFilter('STOCK_ADJUSTMENT')}
+          onClick={() => selectFilter('STOCK_ADJUSTMENT')}
           className={`rounded-md px-3 py-1.5 text-sm font-medium ${
             filter === 'STOCK_ADJUSTMENT' ? 'bg-emerald-700 text-white' : 'bg-slate-100 text-slate-700'
           }`}
         >
-          Stock ({logs.filter((log) => log.action === 'STOCK_ADJUSTMENT').length})
+          Stock ({counts.STOCK_ADJUSTMENT || 0})
+        </button>
+        <button
+          onClick={() => selectFilter('EXPORT')}
+          className={`rounded-md px-3 py-1.5 text-sm font-medium ${
+            filter === 'EXPORT' ? 'bg-blue-700 text-white' : 'bg-slate-100 text-slate-700'
+          }`}
+        >
+          Exports ({counts.EXPORT || 0})
         </button>
       </div>
 
-      {filteredLogs.length === 0 ? (
+      {logs.length === 0 ? (
         <div className="card p-8 text-center text-sm text-slate-500">No audit logs yet.</div>
       ) : (
         <div className="space-y-2">
-          {filteredLogs.map((log) => (
+          {logs.map((log) => (
             <div key={log.id} className="card p-3">
               <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                 <div className="flex-1">
@@ -290,7 +327,10 @@ export default function AuditLogPage() {
                     <div>{new Date(log.timestamp).toLocaleDateString('en-PH')}</div>
                     <div>{new Date(log.timestamp).toLocaleTimeString('en-PH')}</div>
                   </div>
-                  {canManage && log.action !== 'VOID' && log.action !== 'STOCK_ADJUSTMENT' && (
+                  {canManage &&
+                    log.action !== 'VOID' &&
+                    log.action !== 'STOCK_ADJUSTMENT' &&
+                    log.action !== 'EXPORT' && (
                     <button onClick={() => deleteLog(log.id)} className="btn-danger">
                       Delete
                     </button>
@@ -299,6 +339,15 @@ export default function AuditLogPage() {
               </div>
             </div>
           ))}
+          <Pagination
+            page={pagination.page}
+            totalPages={pagination.totalPages}
+            total={pagination.total}
+            pageSize={pagination.limit}
+            itemLabel="audit logs"
+            disabled={deleteLoading}
+            onPageChange={setPage}
+          />
         </div>
       )}
 

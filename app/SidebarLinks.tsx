@@ -7,10 +7,11 @@ const navItems = [
   { href: '/dashboard', label: 'Dashboard' },
   { href: '/pos', label: 'Point of Sale' },
   { href: '/inventory', label: 'Inventory' },
-  { href: '/medicines', label: 'Medicines' },
+  { href: '/medicines', label: 'Products' },
   { href: '/promotions', label: 'Promotions', minRole: 'Admin' },
   { href: '/suppliers', label: 'Suppliers', minRole: 'Admin' },
   { href: '/sales', label: 'Sales' },
+  { href: '/reports', label: 'Reports', minRole: 'Manager' },
   { href: '/shift-close', label: 'Shift Close', minRole: 'Manager' },
   { href: '/stock-adjustments', label: 'Stock Adjustment', minRole: 'Manager' },
   { href: '/audit', label: 'Audit' },
@@ -39,7 +40,7 @@ export function DesktopSidebarLinks({ currentUser }: { currentUser?: any }) {
   })
 
   return (
-    <div className="space-y-1">
+    <div className="space-y-0.5">
       {visibleItems.map((item) => {
         const active = isActive(pathname, item.href)
 
@@ -47,7 +48,7 @@ export function DesktopSidebarLinks({ currentUser }: { currentUser?: any }) {
           <Link
             key={item.href}
             href={item.href}
-            className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition ${
+            className={`flex items-center justify-between rounded-lg px-3 py-1.5 text-sm font-medium leading-tight transition ${
               active
                 ? 'bg-white text-emerald-800 shadow-sm'
                 : 'text-emerald-50 hover:bg-emerald-700/55 hover:text-white'

@@ -52,6 +52,10 @@ async function getDashboardData() {
     }),
     prisma.batch.findMany({
       where: {
+        is_active: true,
+        medicine: {
+          is_active: true,
+        },
         expiry_date: {
           gte: now,
           lte: nearExpiryThreshold,

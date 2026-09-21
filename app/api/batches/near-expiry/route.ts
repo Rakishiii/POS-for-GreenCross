@@ -65,6 +65,9 @@ export async function GET(request: NextRequest) {
     const batches = await prisma.batch.findMany({
       where: {
         is_active: true,
+        medicine: {
+          is_active: true,
+        },
         quantity_remaining: { gt: 0 },
         expiry_date: {
           gte: today,
