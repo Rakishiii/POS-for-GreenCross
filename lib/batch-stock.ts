@@ -7,6 +7,9 @@ type Tx = Prisma.TransactionClient
 
 export class StockError extends Error {}
 
+/** Units of one sale line taken from one batch. */
+export type BatchAllocation = { batch_id: number; quantity: number }
+
 const FEFO_ORDER: Prisma.BatchOrderByWithRelationInput[] = [{ expiry_date: 'asc' }, { id: 'asc' }]
 
 /** Active batches with stock, oldest expiry first (FEFO). */
@@ -60,7 +63,7 @@ export async function getBatchUnitsPerSale(tx: Tx, batchId: number) {
 
 /**
  * Takes stock from the oldest-expiring batches first. Returns the first batch
- * used and its cost price.
+ * used (for its cost price) and how many units came from each batch.
  */
 export async function consumeFefoStock(
   tx: Tx,
@@ -71,6 +74,7 @@ export async function consumeFefoStock(
   const batches = await getSellableBatches(tx, medicineId, options.excludedBatchIds)
   let remaining = quantity
   let firstBatch: { id: number; cost_price: number } | null = null
+  const allocations: BatchAllocation[] = []
 
   for (const batch of batches) {
     if (remaining <= 0) break
@@ -87,6 +91,7 @@ export async function consumeFefoStock(
       },
     })
 
+    allocations.push({ batch_id: batch.id, quantity: take })
     remaining -= take
   }
 
@@ -94,7 +99,7 @@ export async function consumeFefoStock(
     throw new StockError('Insufficient batch stock')
   }
 
-  return firstBatch
+  return { firstBatch, allocations }
 }
 
 /** Takes stock from one specific batch and archives it when it reaches zero. */
@@ -144,6 +149,42 @@ export async function restoreFefoStock(tx: Tx, medicineId: number, quantity: num
   }
 
   return remaining <= 0
+}
+
+/**
+ * Gives back `quantity` units of a sale line to the batches they were taken
+ * from, newest allocation first. A batch that was deleted or no longer has room
+ * gets its share returned oldest-expiry first instead. Returns the allocations
+ * still left on the sale line.
+ */
+export async function restoreAllocations(
+  tx: Tx,
+  medicineId: number,
+  allocations: BatchAllocation[],
+  quantity: number
+) {
+  const left = allocations.map((allocation) => ({ ...allocation }))
+  let remaining = quantity
+  let unplaced = 0
+
+  for (let i = left.length - 1; i >= 0 && remaining > 0; i--) {
+    const give = Math.min(left[i].quantity, remaining)
+    if (give <= 0) continue
+    try {
+      await restoreBatchById(tx, left[i].batch_id, give)
+    } catch (error) {
+      if (!(error instanceof StockError)) throw error
+      unplaced += give
+    }
+    left[i].quantity -= give
+    remaining -= give
+  }
+
+  // Units beyond what was recorded (should not happen) go back like old sales did.
+  unplaced += remaining
+  if (unplaced > 0) await restoreFefoStock(tx, medicineId, unplaced)
+
+  return left.filter((allocation) => allocation.quantity > 0)
 }
 
 /** Returns stock to a specific batch, reactivating it if it was archived. */

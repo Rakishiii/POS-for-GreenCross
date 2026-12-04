@@ -8,8 +8,11 @@ import {
   adjustMedicineStock,
   consumeBatchById,
   consumeFefoStock,
+  getActivePromotedBatchIds,
+  restoreAllocations,
   restoreBatchById,
   restoreFefoStock,
+  type BatchAllocation,
 } from '@/lib/batch-stock'
 
 function parseSaleId(rawId: string) {
@@ -20,21 +23,49 @@ function parseSaleId(rawId: string) {
 function loadSale(saleId: number) {
   return prisma.sale.findUnique({
     where: { id: saleId },
-    include: { items: { include: { medicine: { select: { medicine_name: true } } } } },
+    include: {
+      items: {
+        include: {
+          medicine: { select: { medicine_name: true } },
+          batches: { select: { batch_id: true, quantity: true }, orderBy: { id: 'asc' } },
+        },
+      },
+    },
   })
 }
 
+type SaleLine = {
+  id: number
+  medicine_id: number
+  batch_id: number | null
+  batches: BatchAllocation[]
+}
+
+/** Replaces a sale line's batch records, one row per batch. */
+async function saveAllocations(tx: Prisma.TransactionClient, saleItemId: number, allocations: BatchAllocation[]) {
+  const merged = new Map<number, number>()
+  for (const allocation of allocations) {
+    merged.set(allocation.batch_id, (merged.get(allocation.batch_id) ?? 0) + allocation.quantity)
+  }
+
+  await tx.saleItemBatch.deleteMany({ where: { sale_item_id: saleItemId } })
+  for (const [batchId, quantity] of Array.from(merged)) {
+    if (quantity > 0) {
+      await tx.saleItemBatch.create({ data: { sale_item_id: saleItemId, batch_id: batchId, quantity } })
+    }
+  }
+}
+
 /**
- * Puts sold units back. Units go to the batch recorded on the sale line; if a
- * sale drew from several batches and the first one is full, the rest goes
- * back oldest-expiry first.
+ * Puts sold units back. Sales that recorded their batches return each unit to
+ * the batch it came from. Older sales return to the batch on the sale line,
+ * or oldest-expiry first when that batch is full.
  */
-async function restoreItemStock(
-  tx: Prisma.TransactionClient,
-  item: { medicine_id: number; batch_id: number | null },
-  quantity: number
-) {
-  if (item.batch_id) {
+async function restoreItemStock(tx: Prisma.TransactionClient, item: SaleLine, quantity: number) {
+  if (item.batches.length > 0) {
+    const left = await restoreAllocations(tx, item.medicine_id, item.batches, quantity)
+    await saveAllocations(tx, item.id, left)
+  } else if (item.batch_id) {
     try {
       await restoreBatchById(tx, item.batch_id, quantity)
     } catch (error) {
@@ -166,11 +197,25 @@ export async function PUT(request: NextRequest, { params }: { params: { id: stri
           }
 
           try {
-            if (item.batch_id) {
+            let added: BatchAllocation[]
+            const promoBatchIds = await getActivePromotedBatchIds(tx, item.medicine_id)
+            const fromBatch = item.batch_id
+              ? await tx.batch.findUnique({ where: { id: item.batch_id }, select: { quantity_remaining: true, is_active: true } })
+              : null
+            // Add from the line's own batch while it has stock. A promo batch must
+            // supply the units itself; otherwise the next batches by expiry are used.
+            if (item.batch_id && (promoBatchIds.includes(item.batch_id) || (fromBatch?.is_active && fromBatch.quantity_remaining >= stockDiff))) {
               await consumeBatchById(tx, item.batch_id, stockDiff)
+              added = [{ batch_id: item.batch_id, quantity: stockDiff }]
             } else {
-              await consumeFefoStock(tx, item.medicine_id, stockDiff, { archiveEmpty: true })
+              const consumed = await consumeFefoStock(tx, item.medicine_id, stockDiff, {
+                excludedBatchIds: promoBatchIds,
+                archiveEmpty: true,
+              })
+              added = consumed.allocations
             }
+            // Only sales that already record their batches keep recording them.
+            if (item.batches.length > 0) await saveAllocations(tx, item.id, [...item.batches, ...added])
           } catch (error) {
             if (error instanceof StockError) {
               throw new StockError(`Insufficient batch stock for ${item.medicine.medicine_name}`)

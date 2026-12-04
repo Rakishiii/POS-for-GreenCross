@@ -9,6 +9,7 @@ import {
   adjustMedicineStock,
   consumeBatchById,
   consumeFefoStock,
+  type BatchAllocation,
   getActivePromotedBatchIds,
   getBatchUnitsPerSale,
   getSellableBatches,
@@ -207,6 +208,7 @@ export async function POST(request: NextRequest) {
           }
 
           let usedBatch: { id: number; cost_price: number } | null
+          let allocations: BatchAllocation[]
 
           if (item.batch_id) {
             const batch = await tx.batch.findUnique({
@@ -217,6 +219,7 @@ export async function POST(request: NextRequest) {
               throw new SaleError(`Target batch not found for ${medicine.medicine_name}`)
             }
             usedBatch = await consumeBatchById(tx, item.batch_id, stockQuantity)
+            allocations = [{ batch_id: item.batch_id, quantity: stockQuantity }]
           } else {
             // Without a chosen batch, sell from regular stock only; promo batches stay reserved.
             const promoBatchIds = await getActivePromotedBatchIds(tx, item.medicine_id)
@@ -229,7 +232,9 @@ export async function POST(request: NextRequest) {
             if (regularStock < stockQuantity) {
               throw new SaleError(`Insufficient regular stock for ${medicine.medicine_name}`)
             }
-            usedBatch = await consumeFefoStock(tx, item.medicine_id, stockQuantity, { excludedBatchIds: promoBatchIds })
+            const consumed = await consumeFefoStock(tx, item.medicine_id, stockQuantity, { excludedBatchIds: promoBatchIds })
+            usedBatch = consumed.firstBatch
+            allocations = consumed.allocations
           }
 
           await adjustMedicineStock(tx, item.medicine_id, -stockQuantity)
@@ -245,6 +250,7 @@ export async function POST(request: NextRequest) {
               discount_percent: item.discount_percent,
               cost_price_at_sale: Number(usedBatch?.cost_price ?? medicine.cost_price ?? 0),
               price: item.price,
+              batches: { create: allocations },
             },
           })
         }

@@ -147,9 +147,25 @@ model SaleItem {
   
   sale        Sale     @relation(fields: [sale_id], references: [id], onDelete: Cascade)
   medicine    Medicine @relation(fields: [medicine_id], references: [id])
+  batches     SaleItemBatch[]
 
   @@index([sale_id])
   @@index([medicine_id])
+  @@index([batch_id])
+}
+
+// How many physical units of a sale line came from each batch, so a void or
+// edit puts stock back into the exact batches it was taken from. Sales made
+// before this table existed have no rows here and use the older FEFO restore.
+model SaleItemBatch {
+  id           Int      @id @default(autoincrement())
+  sale_item_id Int
+  batch_id     Int
+  quantity     Int
+
+  sale_item    SaleItem @relation(fields: [sale_item_id], references: [id], onDelete: Cascade)
+
+  @@index([sale_item_id])
   @@index([batch_id])
 }
 
