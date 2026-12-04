@@ -279,6 +279,13 @@ Run **`update-pharmacy.bat`** on the store laptop while the POS is stopped (`sto
 
 Then start the POS with `start-pharmacy.bat`. Medicines, batches, sales and accounts stay in `prisma/dev.db`.
 
+## Online demo page
+
+The `docs` folder holds a stand-alone demo page (`docs/index.html`) for showing the system to others.
+It uses made-up products and runs entirely in the visitor's browser: no server, no login, and it never
+touches the store database. To publish it free with GitHub Pages: repository **Settings > Pages**,
+Source **Deploy from a branch**, Branch **main**, folder **/docs**, then **Save**.
+
 ## Environment Variables
 
 Created automatically in `.env` by `scripts/ensure-env.mjs` (runs on every start):
