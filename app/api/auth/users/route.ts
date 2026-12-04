@@ -17,11 +17,10 @@ export async function GET(request: NextRequest) {
         name: true,
         role: true,
         is_active: true,
+        locked_until: true,
         created_at: true,
       },
-      orderBy: {
-        created_at: 'desc',
-      },
+      orderBy: [{ is_active: 'desc' }, { name: 'asc' }],
     })
 
     return NextResponse.json(users)

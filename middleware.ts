@@ -9,7 +9,6 @@ const PUBLIC_APIS = new Set([
   '/api/auth/logout',
   '/api/auth/register',
   '/api/auth/session',
-  '/api/auth/unlock',
 ])
 
 const ACTOR_HEADERS = ['x-actor-id', 'x-actor-name', 'x-actor-role']

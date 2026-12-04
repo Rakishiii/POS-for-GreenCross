@@ -267,14 +267,25 @@ npm run build
 npm start
 ```
 
+## Updating the POS (keeps all data)
+
+Run **`update-pharmacy.bat`** on the store laptop while the POS is stopped (`stop-pharmacy.bat` first). It:
+
+1. Downloads the newest code from GitHub (if the folder is a Git clone)
+2. Installs packages and fills in missing `.env` settings
+3. Saves a full database backup to `backups/before-update-<date-time>.sqlite`
+4. Updates the database structure without deleting data (stops instead if a change would delete data)
+5. Rebuilds the app
+
+Then start the POS with `start-pharmacy.bat`. Medicines, batches, sales and accounts stay in `prisma/dev.db`.
+
 ## Environment Variables
 
-No environment variables are required for the basic setup. The SQLite database is stored in `prisma/dev.db`.
+Created automatically in `.env` by `scripts/ensure-env.mjs` (runs on every start):
 
-For production, you may want to:
-- Use PostgreSQL or MySQL instead of SQLite
-- Update the `datasource` in `prisma/schema.prisma`
-- Set `DATABASE_URL` environment variable
+- `DATABASE_URL`: the SQLite file, `file:./dev.db` → `prisma/dev.db`
+- `SESSION_SECRET`: random key that signs login cookies
+- `BACKUP_RETENTION_DAYS`: days to keep daily backups (default 90)
 
 ## Troubleshooting
 

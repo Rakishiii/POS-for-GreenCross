@@ -19,7 +19,6 @@ Create a `.env` file from `.env.example` and replace the placeholder values:
 ```env
 DATABASE_URL="postgresql://..."
 NEXT_PUBLIC_APP_URL="https://your-app.vercel.app"
-ADMIN_UNLOCK_SECRET="set-a-strong-secret"
 BACKUP_DIR="/tmp/pharmacy-pos-backups"
 NODE_ENV="production"
 ```
