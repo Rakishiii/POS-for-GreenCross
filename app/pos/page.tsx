@@ -116,14 +116,12 @@ export default function POSPage() {
   const [promotionsMap, setPromotionsMap] = useState<Record<number, AppliedPromotion | null>>({})
   const [priceMode] = usePriceMode()
   const [customerName, setCustomerName] = useState('')
-  const [prescriptionReference, setPrescriptionReference] = useState('')
-  const [prescriptionPatient, setPrescriptionPatient] = useState('')
-  const [prescriptionDoctor, setPrescriptionDoctor] = useState('')
   const [selectedBatchByMedicineId, setSelectedBatchByMedicineId] = useState<Record<number, string>>({})
 
   const requiresCustomerName = priceMode !== 'srp'
   const canSelectBatch = roleAtLeast(currentUser?.role, 'Manager')
-  const hasPrescriptionItems = cart.some((item) => item.requires_prescription)
+  // Prescription items only need the pharmacist to check the reseta; nothing is typed in.
+  const prescriptionItemNames = Array.from(new Set(cart.filter((item) => item.requires_prescription).map((item) => item.medicine_name)))
 
   const loadPromotions = useCallback(async () => {
     try {
@@ -387,9 +385,6 @@ export default function POSPage() {
     setAlerts([])
     setDiscountType('none')
     setCustomDiscount(0)
-    setPrescriptionReference('')
-    setPrescriptionPatient('')
-    setPrescriptionDoctor('')
   }, [])
 
   const queueSaleForLater = useCallback(
@@ -422,12 +417,6 @@ export default function POSPage() {
     if (requiresCustomerName && !customerName.trim()) {
       setModalTitle('Customer name required')
       setModalMessage('Please enter the reseller or wholesaler customer name before completing this sale.')
-      return
-    }
-
-    if (hasPrescriptionItems && (!prescriptionReference.trim() || !prescriptionPatient.trim())) {
-      setModalTitle('Prescription details required')
-      setModalMessage('Please enter the prescription number/reference and patient name before completing this sale.')
       return
     }
 
@@ -465,9 +454,6 @@ export default function POSPage() {
       final_amount: finalTotal,
       payment_method: paymentMethod,
       customer_name: requiresCustomerName ? customerName.trim() : null,
-      prescription_reference: hasPrescriptionItems ? prescriptionReference.trim() : null,
-      prescription_patient: hasPrescriptionItems ? prescriptionPatient.trim() : null,
-      prescription_doctor: hasPrescriptionItems && prescriptionDoctor.trim() ? prescriptionDoctor.trim() : null,
       pharmacist_name: currentUser.name,
       user_id: currentUser.id,
       items: saleItems,
@@ -571,7 +557,7 @@ export default function POSPage() {
           )}
 
           {searchResults.length > 0 && (
-            <ul className="card max-h-[62vh] divide-y divide-slate-200 overflow-y-auto">
+            <ul className="card divide-y divide-slate-200 lg:max-h-[62vh] lg:overflow-y-auto">
               {searchResults.map((medicine) => {
                 const promotionPricing = getPromotionPricing(medicine)
                 const promo = promotionPricing.promotion
@@ -588,7 +574,7 @@ export default function POSPage() {
                 const regularSaleLabel = selectedRegularBatch
                   ? `Batch #${selectedRegularBatch.batch_number}`
                   : regularBatch
-                    ? `Auto FEFO - Batch #${regularBatch.batch_number}`
+                    ? `Batch #${regularBatch.batch_number}, expires first`
                     : 'Regular'
                 const details = [getGenericDisplay(medicine), medicine.strength !== 'N/A' ? medicine.strength : null].filter(Boolean).join(', ')
                 const outOfStock = !regularBatch || stockBreakdown.regularStock <= 0
@@ -684,7 +670,7 @@ export default function POSPage() {
           {cart.length === 0 ? (
             <p className="px-4 py-8 text-center text-slate-500">Search for a product and add it here.</p>
           ) : (
-            <ul className="max-h-[40vh] divide-y divide-slate-200 overflow-y-auto">
+            <ul className="divide-y divide-slate-200 lg:max-h-[40vh] lg:overflow-y-auto">
               {cart.map((item) => (
                 <li key={item.cart_key} className="px-4 py-3">
                   <div className="flex items-start justify-between gap-3">
@@ -821,22 +807,10 @@ export default function POSPage() {
               </label>
             )}
 
-            {hasPrescriptionItems && (
-              <fieldset className="space-y-2 rounded-md border border-blue-200 bg-blue-50 p-3">
-                <legend className="px-1 text-sm font-bold text-blue-900">Prescription details</legend>
-                <label className="block text-sm font-bold text-slate-700">
-                  Prescription number (required)
-                  <input type="text" value={prescriptionReference} onChange={(e) => setPrescriptionReference(e.target.value)} className="input-field mt-1 font-normal" />
-                </label>
-                <label className="block text-sm font-bold text-slate-700">
-                  Patient name (required)
-                  <input type="text" value={prescriptionPatient} onChange={(e) => setPrescriptionPatient(e.target.value)} className="input-field mt-1 font-normal" />
-                </label>
-                <label className="block text-sm font-bold text-slate-700">
-                  Doctor or license number
-                  <input type="text" value={prescriptionDoctor} onChange={(e) => setPrescriptionDoctor(e.target.value)} placeholder="Optional" className="input-field mt-1 font-normal" />
-                </label>
-              </fieldset>
+            {prescriptionItemNames.length > 0 && (
+              <p role="note" className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                <span className="font-bold">Check the reseta</span> for {prescriptionItemNames.join(', ')}.
+              </p>
             )}
           </div>
 

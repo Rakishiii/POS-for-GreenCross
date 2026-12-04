@@ -189,16 +189,12 @@ export async function POST(request: NextRequest) {
               medicine_name: true,
               quantity_in_stock: true,
               expiry_date: true,
-              requires_prescription: true,
               cost_price: true,
             },
           })
 
           if (!medicine) throw new SaleError(`Product with ID ${item.medicine_id} not found`)
           if (medicine.expiry_date < new Date()) throw new SaleError(`${medicine.medicine_name} has expired`)
-          if (medicine.requires_prescription && (!prescriptionReference || !prescriptionPatient)) {
-            throw new SaleError(`Prescription details are required for ${medicine.medicine_name}`)
-          }
 
           const unitsPerSale = item.batch_id ? await getBatchUnitsPerSale(tx, item.batch_id) : 1
           const stockQuantity = item.quantity * unitsPerSale
