@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { getStoredUser, type SessionUser } from '@/lib/session'
-import { buildActorHeaders } from '@/lib/client-auth'
 import ConfirmModal from '@/app/components/ConfirmModal'
 import Pagination from '@/app/components/Pagination'
+import PrintReportLink from '@/app/components/PrintReportLink'
 
 const PAGE_SIZE = 30
 type AuditFilter = 'ALL' | 'EDIT' | 'DELETE' | 'VOID' | 'STOCK_ADJUSTMENT' | 'EXPORT'
@@ -101,7 +101,6 @@ export default function AuditLogPage() {
     try {
       const response = await fetch(`/api/audit-logs/${logId}`, {
         method: 'DELETE',
-        headers: buildActorHeaders(),
       })
       if (response.ok) {
         setLogs((current) => current.filter((entry) => entry.id !== logId))
@@ -213,9 +212,12 @@ export default function AuditLogPage() {
 
   return (
     <div>
-      <div className="mb-4">
-        <h1 className="text-2xl font-semibold text-slate-900">Audit Log</h1>
-        <p className="mt-1 text-sm text-slate-600">Track medicine and sales changes over time</p>
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold text-slate-900">Audit Log</h1>
+          <p className="mt-1 text-sm text-slate-600">Track medicine and sales changes over time</p>
+        </div>
+        <PrintReportLink href={`/print/audit?action=${filter}`} label="Print audit log" />
       </div>
 
       {!canManage ? (

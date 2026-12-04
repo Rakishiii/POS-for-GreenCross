@@ -3,7 +3,6 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import ConfirmModal from '@/app/components/ConfirmModal'
-import { buildActorHeaders } from '@/lib/client-auth'
 
 export default function DeleteButton({
   id,
@@ -27,7 +26,6 @@ export default function DeleteButton({
     try {
       const res = await fetch(`/api/medicines/${id}`, {
         method: 'DELETE',
-        headers: buildActorHeaders(),
       })
 
       if (res.ok) {

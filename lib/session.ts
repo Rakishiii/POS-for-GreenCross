@@ -197,15 +197,33 @@ export function touchStoredSessionActivity(now = new Date()): SessionUser | null
   return publicUser(normalized)
 }
 
+/** Tells the server to drop the login cookie. Fire-and-forget. */
+function endServerSession() {
+  try {
+    void fetch('/api/auth/logout', { method: 'POST', keepalive: true }).catch(() => {})
+  } catch {
+    // offline: the cookie expires on its own
+  }
+}
+
 export function expireStoredSession(reason: SessionExpiryReason) {
   if (typeof window === 'undefined') return
 
   window.localStorage.removeItem(SESSION_KEY)
+  endServerSession()
   window.localStorage.setItem(LOGOUT_MESSAGE_KEY, getLogoutMessage(reason))
   window.dispatchEvent(new Event('storage'))
 }
 
+/** Logs out on this device and on the server. */
 export function clearStoredUser() {
+  if (typeof window === 'undefined') return
+  window.localStorage.removeItem(SESSION_KEY)
+  endServerSession()
+}
+
+/** Forgets the local login only (used when the server already says the session is gone). */
+export function forgetStoredUser() {
   if (typeof window === 'undefined') return
   window.localStorage.removeItem(SESSION_KEY)
 }
@@ -218,4 +236,14 @@ export function consumeLogoutMessage() {
     window.localStorage.removeItem(LOGOUT_MESSAGE_KEY)
   }
   return message
+}
+
+/** Refreshes name/role from the server without restarting the session timers. */
+export function updateStoredUser(user: SessionUser) {
+  const stored = readStoredSession()
+  if (!stored) return
+  if (stored.id === user.id && stored.email === user.email && stored.name === user.name && stored.role === user.role) {
+    return
+  }
+  writeStoredSession({ ...stored, ...user })
 }

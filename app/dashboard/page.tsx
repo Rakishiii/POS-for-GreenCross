@@ -1,6 +1,8 @@
 import { prisma } from '@/lib/prisma'
 import Link from 'next/link'
 import DashboardAutoRefresh from './DashboardAutoRefresh'
+import PrintButton from '@/app/components/PrintButton'
+import { formatCurrency, formatDate, formatExpiry } from '@/lib/format'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -15,7 +17,13 @@ async function getDashboardData() {
   const nearExpiryThreshold = new Date(now)
   nearExpiryThreshold.setMonth(nearExpiryThreshold.getMonth() + 2)
 
-  const [salesToday, salesWeek, salesMonth, nearExpiryBatches, activeMedicines] = await Promise.all([
+  // Low stock = stock at or below the product's own reorder level (column-to-column comparison in SQL).
+  const lowStockWhere = {
+    is_active: true,
+    quantity_in_stock: { lte: prisma.medicine.fields.reorder_level },
+  }
+
+  const [salesToday, salesWeek, salesMonth, nearExpiryBatches, lowStockMedicines, lowStockCount] = await Promise.all([
     prisma.sale.aggregate({
       where: {
         status: { not: 'VOIDED' },
@@ -83,10 +91,9 @@ async function getDashboardData() {
       },
     }),
     prisma.medicine.findMany({
-      where: {
-        is_active: true,
-      },
-      orderBy: [{ medicine_name: 'asc' }],
+      where: lowStockWhere,
+      orderBy: [{ quantity_in_stock: 'asc' }, { medicine_name: 'asc' }],
+      take: 10,
       select: {
         id: true,
         medicine_name: true,
@@ -100,19 +107,15 @@ async function getDashboardData() {
         },
       },
     }),
+    prisma.medicine.count({ where: lowStockWhere }),
   ])
-
-  const lowStockMedicines = activeMedicines
-    .filter((medicine) => medicine.quantity_in_stock <= medicine.reorder_level)
-    .sort((a, b) => a.quantity_in_stock - b.quantity_in_stock || a.medicine_name.localeCompare(b.medicine_name))
-    .slice(0, 10)
 
   return {
     salesToday: salesToday._sum.final_amount || 0,
     transactionsToday: salesToday._count || 0,
     salesWeek: salesWeek._sum.final_amount || 0,
     salesMonth: salesMonth._sum.final_amount || 0,
-    lowStockCount: lowStockMedicines.length,
+    lowStockCount,
     nearExpiryBatches,
     lowStockMedicines,
   }
@@ -129,14 +132,6 @@ export default async function DashboardPage() {
   ]
   const todayIndex = new Date().getDate() % verses.length
   const todaysVerse = verses[todayIndex]
-  const formatCurrency = (value: number) =>
-    new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(value)
-  const formatDate = (value: string | Date) =>
-    new Date(value).toLocaleDateString('en-PH', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    })
   const averageSaleToday =
     data.transactionsToday > 0 ? data.salesToday / data.transactionsToday : 0
 
@@ -158,6 +153,10 @@ export default async function DashboardPage() {
               <Link href="/medicines" className="btn-secondary">
                 Manage Stock
               </Link>
+              <Link href="/print/stock-alerts" target="_blank" className="btn-secondary no-print">
+                Print stock alerts
+              </Link>
+              <PrintButton label="Print dashboard" />
             </div>
             <DashboardAutoRefresh />
           </div>
@@ -212,7 +211,7 @@ export default async function DashboardPage() {
         <section className="card overflow-hidden border-slate-200 bg-white">
           <div className="border-b border-slate-200 px-4 py-3">
             <h2 className="text-base font-semibold text-slate-900">Near Expiry Batches</h2>
-            <p className="mt-1 text-xs text-slate-500">Batch stock expiring within the next 2 months</p>
+            <p className="mt-1 text-xs text-slate-500">Batch stock expiring within the next 2 months (soonest 10). Use “Print stock alerts” for the full list.</p>
           </div>
           <div className="overflow-hidden">
             <table className="w-full table-fixed text-left text-sm">
@@ -253,7 +252,11 @@ export default async function DashboardPage() {
         <section className="card overflow-hidden border-slate-200 bg-white">
           <div className="border-b border-slate-200 px-4 py-3">
             <h2 className="text-base font-semibold text-slate-900">Low Stock Medicines</h2>
-            <p className="mt-1 text-xs text-slate-500">Medicines with stock at or below the low-stock threshold</p>
+            <p className="mt-1 text-xs text-slate-500">
+              {data.lowStockCount > data.lowStockMedicines.length
+                ? `Showing the ${data.lowStockMedicines.length} lowest of ${data.lowStockCount} items at or below their reorder level`
+                : 'Medicines with stock at or below their reorder level'}
+            </p>
           </div>
           <div className="overflow-hidden">
             <table className="w-full table-fixed text-left text-sm">
@@ -280,7 +283,7 @@ export default async function DashboardPage() {
                       <td className="break-words px-4 py-3 text-slate-600">{medicine.supplier?.supplier_name || 'N/A'}</td>
                       <td className="px-4 py-3 text-slate-700">{medicine.quantity_in_stock}</td>
                       <td className="px-4 py-3 text-slate-700">{medicine.reorder_level}</td>
-                      <td className="break-words px-4 py-3 text-slate-700">{formatDate(medicine.expiry_date)}</td>
+                      <td className="break-words px-4 py-3 text-slate-700">{formatExpiry(medicine.expiry_date)}</td>
                     </tr>
                   ))
                 )}

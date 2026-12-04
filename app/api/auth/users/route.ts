@@ -7,7 +7,7 @@ export const revalidate = 0
 
 export async function GET(request: NextRequest) {
   try {
-    const access = requireAdmin(request)
+    const access = await requireAdmin(request)
     if (access.response) return access.response
 
     const users = await prisma.user.findMany({

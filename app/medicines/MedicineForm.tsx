@@ -3,7 +3,6 @@
 import { useRouter } from 'next/navigation'
 import { FormEvent, useState, useEffect } from 'react'
 import { MAX_STOCK_QUANTITY } from '@/lib/validation'
-import { getStoredUser } from '@/lib/session'
 import {
   PRODUCT_TYPES,
   normalizeProductType,
@@ -209,17 +208,6 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
   const isStrengthSizeProduct = usesStrengthSizeOnly(productType)
   const hasClassificationStep = isMedicineProduct || isStrengthSizeProduct
 
-  const buildAuditHeaders = (): Record<string, string> => {
-    const user = getStoredUser()
-    if (!user) return {}
-
-    return {
-      'x-actor-id': String(user.id),
-      'x-actor-name': user.name,
-      'x-actor-role': user.role,
-    }
-  }
-
   useEffect(() => {
     // Fetch suppliers
     async function fetchSuppliers() {
@@ -354,7 +342,6 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
           method,
           headers: {
             'Content-Type': 'application/json',
-            ...buildAuditHeaders(),
           },
           body: JSON.stringify(data),
         })
@@ -450,7 +437,6 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
         method,
         headers: {
           'Content-Type': 'application/json',
-          ...buildAuditHeaders(),
         },
         body: JSON.stringify(data),
       })

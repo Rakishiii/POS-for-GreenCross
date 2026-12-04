@@ -30,23 +30,13 @@ const withPWA = require('next-pwa')({
         },
       },
     },
-    {
-      urlPattern: /\/api\/medicines\/search\?q=.*$/i,
-      handler: 'StaleWhileRevalidate',
-      options: {
-        cacheName: 'api-medicines-search',
-        expiration: {
-          maxEntries: 200,
-          maxAgeSeconds: 24 * 60 * 60,
-        },
-      },
-    },
   ],
 })
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  poweredByHeader: false,
 }
 
 module.exports = withPWA(nextConfig)

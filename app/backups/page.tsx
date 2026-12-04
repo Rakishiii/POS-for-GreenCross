@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { buildActorHeaders } from '@/lib/client-auth'
+import PrintButton from '@/app/components/PrintButton'
 import { getStoredUser, type SessionUser } from '@/lib/session'
 
 type BackupFile = {
@@ -52,7 +52,6 @@ export default function BackupsPage() {
     setMessage('')
     try {
       const response = await fetch('/api/backups', {
-        headers: buildActorHeaders(),
       })
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || 'Failed to load backups')
@@ -70,7 +69,6 @@ export default function BackupsPage() {
     try {
       const response = await fetch('/api/backups', {
         method: 'POST',
-        headers: buildActorHeaders(),
       })
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || 'Backup failed')
@@ -93,9 +91,12 @@ export default function BackupsPage() {
           <h1 className="text-2xl font-semibold text-slate-900">Backup Status</h1>
           <p className="mt-1 text-sm text-slate-600">Check recent backups and run a manual backup</p>
         </div>
+        <div className="flex gap-2">
+        <PrintButton label="Print" />
         <button onClick={runBackup} disabled={running || loading} className="btn-primary">
           {running ? 'Running backup...' : 'Run backup now'}
         </button>
+        </div>
       </div>
 
       {message && (

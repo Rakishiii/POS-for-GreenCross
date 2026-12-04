@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { buildActorHeaders } from '@/lib/client-auth'
 import { getStoredUser, type SessionUser } from '@/lib/session'
+import PrintReportLink from '@/app/components/PrintReportLink'
+import { formatDate } from '@/lib/format'
 
 type Batch = {
   id: number
@@ -59,11 +60,6 @@ const reasonOptions = [
   'Other',
 ]
 
-function formatDate(value: string | Date | null | undefined) {
-  if (!value) return 'N/A'
-  return new Date(value).toLocaleDateString('en-PH')
-}
-
 function formatDelta(value: number) {
   if (value > 0) return `+${value}`
   return String(value)
@@ -110,7 +106,6 @@ export default function StockAdjustmentsPage() {
         fetch('/api/medicines', { cache: 'no-store' }),
         fetch('/api/stock-adjustments', {
           cache: 'no-store',
-          headers: buildActorHeaders(),
         }),
       ])
 
@@ -214,7 +209,6 @@ export default function StockAdjustmentsPage() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...buildActorHeaders(),
         },
         body: JSON.stringify({
           medicine_id: selectedMedicine.id,
@@ -246,9 +240,12 @@ export default function StockAdjustmentsPage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-2xl font-semibold text-slate-900">Stock Adjustment</h1>
-        <p className="mt-1 text-sm text-slate-600">Correct counted stock for existing supplier batches</p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold text-slate-900">Stock Adjustment</h1>
+          <p className="mt-1 text-sm text-slate-600">Correct counted stock for existing supplier batches</p>
+        </div>
+        <PrintReportLink href="/print/stock-adjustments" label="Print adjustments" />
       </div>
 
       <div className="card border-emerald-200 bg-emerald-50/60 p-3">

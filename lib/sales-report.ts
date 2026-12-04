@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma'
+import { getCurrentMonthKey } from '@/lib/dates'
 
 const MONTH_PATTERN = /^(\d{4})-(\d{2})$/
 
@@ -24,9 +25,7 @@ export type MonthlySalesReport = {
   }>
 }
 
-export function getCurrentMonthKey(now = new Date()) {
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
-}
+export { getCurrentMonthKey } from '@/lib/dates'
 
 export function parseMonthRange(rawMonth: string | null) {
   const month = rawMonth || getCurrentMonthKey()
@@ -57,7 +56,7 @@ export function parseMonthRange(rawMonth: string | null) {
   } as const
 }
 
-export async function loadMonthlySalesReport(rawMonth: string | null) {
+export async function loadMonthlySalesReport(rawMonth: string | null, options: { topLimit?: number } = {}) {
   const range = parseMonthRange(rawMonth)
   if (!range.ok) return { error: range.error } as const
 
@@ -153,7 +152,7 @@ export async function loadMonthlySalesReport(rawMonth: string | null) {
     voidedTransactions: voidedSales.length,
     topMedicines: Array.from(medicineTotals.values())
       .sort((a, b) => b.quantity - a.quantity || b.revenue - a.revenue || a.medicineName.localeCompare(b.medicineName))
-      .slice(0, 10),
+      .slice(0, options.topLimit ?? 10),
   }
 
   return {

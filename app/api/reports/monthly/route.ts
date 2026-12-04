@@ -7,7 +7,7 @@ export const revalidate = 0
 
 export async function GET(request: NextRequest) {
   try {
-    const access = requireManager(request)
+    const access = await requireManager(request)
     if (access.response) return access.response
 
     const { searchParams } = new URL(request.url)

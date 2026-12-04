@@ -7,7 +7,7 @@ export async function DELETE(
   { params }: { params: { id: string } }
 ) {
   try {
-    const access = requireAdmin(request)
+    const access = await requireAdmin(request)
     if (access.response) return access.response
 
     const userId = parseInt(params.id, 10)

@@ -1,11 +1,13 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { buildActorHeaders } from '@/lib/client-auth'
 import { getStoredUser, type SessionUser } from '@/lib/session'
 import ErrorModal from '@/app/components/ErrorModal'
 import Pagination from '@/app/components/Pagination'
 import { getLocalDateInputValue } from '@/lib/shift-date'
+import { formatCurrency, formatDateTime, formatTime } from '@/lib/format'
+import { roleAtLeast } from '@/lib/roles'
+import PrintReportLink from '@/app/components/PrintReportLink'
 
 const SALES_AUTO_REFRESH_MS = 10000
 const PAGE_SIZE = 30
@@ -131,7 +133,7 @@ export default function SalesPage() {
     }
   }, [editingId, fetchSales, voidLoading, voidingSale])
 
-  const canManage = ['Manager', 'Admin'].includes(currentUser?.role || '')
+  const canManage = roleAtLeast(currentUser?.role, 'Manager')
   const today = getLocalDateInputValue()
 
   function selectPreset(nextPreset: SalesPreset) {
@@ -179,7 +181,6 @@ export default function SalesPage() {
         method: 'DELETE',
         headers: {
           'Content-Type': 'application/json',
-          ...buildActorHeaders(),
         },
         body: JSON.stringify({ reason: voidReason.trim() }),
       })
@@ -230,7 +231,6 @@ export default function SalesPage() {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          ...buildActorHeaders(),
         },
         body: JSON.stringify({ quantities: parsedQuantities }),
       })
@@ -250,19 +250,14 @@ export default function SalesPage() {
     }
   }
 
-  const formatCurrency = (value: number) =>
-    new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(value)
-  const formatRefreshTime = (value: Date | null) =>
-    value
-      ? value.toLocaleTimeString('en-PH', {
-          hour: '2-digit',
-          minute: '2-digit',
-          second: '2-digit',
-        })
-      : 'Waiting...'
+  const formatRefreshTime = (value: Date | null) => (value ? formatTime(value) : 'Waiting...')
+  const printParams = new URLSearchParams(
+    preset === 'custom' ? { preset, dateFrom, dateTo } : { preset }
+  ).toString()
 
-  const printSale = (saleId: string | number, size: 'small' | 'large') => {
-    const url = `/receipt/${saleId}?size=${size}&print=1`
+  // Without a size the receipt opens in the paper size last used on this device.
+  const printSale = (saleId: string | number, size?: 'large') => {
+    const url = `/receipt/${saleId}?${size ? `size=${size}&` : ''}print=1`
     const printWindow = window.open(url, '_blank')
 
     if (!printWindow) {
@@ -282,9 +277,12 @@ export default function SalesPage() {
 
   return (
     <div>
-      <div className="mb-4">
-        <h1 className="text-2xl font-semibold text-slate-900">Sales History</h1>
-        <p className="mt-1 text-sm text-slate-600">View and manage transactions</p>
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold text-slate-900">Sales History</h1>
+          <p className="mt-1 text-sm text-slate-600">View and manage transactions</p>
+        </div>
+        <PrintReportLink href={`/print/sales?${printParams}`} label="Print sales report" />
       </div>
 
       <div className="card mb-4 p-3 sm:p-4">
@@ -386,13 +384,7 @@ export default function SalesPage() {
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="text-xs text-slate-500">
-                      {new Date(sale.createdAt).toLocaleDateString('en-PH', {
-                        year: 'numeric',
-                        month: 'long',
-                        day: 'numeric',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
+                      Receipt #{String(sale.id).padStart(6, '0')} · {formatDateTime(sale.createdAt)}
                     </p>
                     {isVoided && (
                       <span className="rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-semibold text-white">
@@ -411,17 +403,17 @@ export default function SalesPage() {
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
-                    onClick={() => printSale(sale.id, 'small')}
+                    onClick={() => printSale(sale.id)}
                     className="btn-secondary"
                   >
-                    Print small
+                    Print receipt
                   </button>
                   <button
                     type="button"
                     onClick={() => printSale(sale.id, 'large')}
                     className="btn-secondary"
                   >
-                    Print big
+                    Print A4
                   </button>
                   {canManage && !isVoided && (
                     <>

@@ -6,6 +6,7 @@ import Link from 'next/link'
 import DeleteButton from './DeleteButton'
 import Pagination from '@/app/components/Pagination'
 import { PRODUCT_TYPES } from '@/lib/product-types'
+import { formatCurrency, formatExpiry as formatDate, getGenericDisplay } from '@/lib/format'
 
 export type MedicineFilters = {
   searchQuery: string
@@ -110,21 +111,6 @@ export default function MedicinesSearch({
     }
   }
 
-  const getGenericDisplay = (medicine: Medicine) => {
-    if (Array.isArray(medicine.generic_names)) {
-      return medicine.generic_names.filter(Boolean).join(', ')
-    }
-    if (typeof medicine.generic_names === 'string' && medicine.generic_names.trim()) {
-      try {
-        const parsed = JSON.parse(medicine.generic_names)
-        if (Array.isArray(parsed)) return parsed.filter(Boolean).join(', ')
-      } catch {
-        return medicine.generic_names
-      }
-    }
-    return medicine.generic_name || ''
-  }
-
   const filteredMedicines = useMemo(() => {
     if (serverFiltered) return medicines
 
@@ -154,20 +140,7 @@ export default function MedicinesSearch({
     })
   }, [searchQuery, medicines, productTypeFilter, classificationFilter, categoryFilter, serverFiltered])
 
-  const formatCurrency = (value: number) =>
-    new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(value)
-
   const [priceMode] = usePriceMode()
-
-  const formatDate = (value?: string | Date | null) => {
-    if (!value) return 'N/A'
-
-    return new Date(value).toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    })
-  }
 
   const formatStrength = (value?: string | null) => {
     const trimmed = value?.trim()

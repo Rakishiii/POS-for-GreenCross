@@ -43,3 +43,9 @@ yarn-error.log*
 /coverage/
 *.tsbuildinfo
 next-env.d.ts
+
+# database copies and data dumps (contain real store data)
+*.db.bak
+/medicines_dump.json
+/scripts/*_result.json
+/scripts/active_medicines_batches.json

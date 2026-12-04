@@ -37,7 +37,7 @@ function listBackupFiles() {
 
 export async function GET(request: NextRequest) {
   try {
-    const access = requireAdmin(request)
+    const access = await requireAdmin(request)
     if (access.response) return access.response
 
     const { backupDir, files } = listBackupFiles()
@@ -58,7 +58,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const access = requireAdmin(request)
+  const access = await requireAdmin(request)
   if (access.response) return access.response
 
   const backupDir = getBackupDir()

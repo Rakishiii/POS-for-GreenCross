@@ -2,40 +2,15 @@ import { prisma } from '@/lib/prisma'
 import { getAuditActorLabel } from '@/lib/audit'
 import { requireManager } from '@/lib/server-auth'
 import { parseShiftBusinessDay } from '@/lib/shift-date'
+import { calculateDaySummary } from '@/lib/shift-summary'
 import { NextRequest, NextResponse } from 'next/server'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
-async function calculateSummary(start: Date, end: Date) {
-  const sales = await prisma.sale.findMany({
-    where: { sale_date: { gte: start, lt: end } },
-    include: { items: true },
-  })
-
-  const completedSales = sales.filter((sale) => (sale as any).status !== 'VOIDED')
-  const voidedSales = sales.filter((sale) => (sale as any).status === 'VOIDED')
-  const cashExpected = completedSales
-    .filter((sale) => sale.payment_method.toLowerCase() === 'cash')
-    .reduce((sum, sale) => sum + sale.final_amount, 0)
-  const nonCashTotal = completedSales
-    .filter((sale) => sale.payment_method.toLowerCase() !== 'cash')
-    .reduce((sum, sale) => sum + sale.final_amount, 0)
-
-  return {
-    cashExpected,
-    nonCashTotal,
-    totalSales: completedSales.reduce((sum, sale) => sum + sale.final_amount, 0),
-    totalDiscounts: completedSales.reduce((sum, sale) => sum + sale.discount_amount, 0),
-    voidedSales: voidedSales.reduce((sum, sale) => sum + sale.final_amount, 0),
-    transactionCount: completedSales.length,
-    voidedCount: voidedSales.length,
-  }
-}
-
 export async function POST(request: NextRequest) {
   try {
-    const access = requireManager(request)
+    const access = await requireManager(request)
     if (access.response) return access.response
 
     const body = await request.json()
@@ -49,7 +24,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Cash counted must be a valid amount' }, { status: 400 })
     }
 
-    const summary = await calculateSummary(start, end)
+    const summary = await calculateDaySummary(start, end)
     const actorLabel = getAuditActorLabel(request)
     const shiftClose = await prisma.$transaction(async (tx) => {
       const saved = await tx.shiftClose.create({

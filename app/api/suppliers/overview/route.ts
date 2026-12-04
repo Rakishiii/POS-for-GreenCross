@@ -1,29 +1,15 @@
 import { prisma } from '@/lib/prisma'
 import { NextResponse } from 'next/server'
+import { parseGenericNames } from '@/lib/format'
+
+/** Generic names of a product, falling back to the single generic_name column. */
+function genericNamesOf(medicine: { generic_name: string | null; generic_names: string | null }) {
+  const names = parseGenericNames(medicine.generic_names)
+  return names.length > 0 ? names : medicine.generic_name ? [medicine.generic_name] : []
+}
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
-
-function parseGenericNames(medicine: {
-  generic_name: string | null
-  generic_names: string | null
-}) {
-  if (medicine.generic_names) {
-    try {
-      const parsed = JSON.parse(medicine.generic_names)
-      if (Array.isArray(parsed)) {
-        return parsed
-      }
-    } catch {
-      return medicine.generic_names
-        .split(',')
-        .map((value) => value.trim())
-        .filter(Boolean)
-    }
-  }
-
-  return medicine.generic_name ? [medicine.generic_name] : []
-}
 
 export async function GET() {
   try {
@@ -113,7 +99,7 @@ export async function GET() {
 
         suppliedMedicines.set(batch.medicine.id, {
           ...batch.medicine,
-          generic_names: parseGenericNames(batch.medicine),
+          generic_names: genericNamesOf(batch.medicine),
           batch_count: (existing?.batch_count ?? 0) + 1,
           total_quantity_received:
             (existing?.total_quantity_received ?? 0) + batch.quantity_received,
@@ -128,7 +114,7 @@ export async function GET() {
 
         suppliedMedicines.set(medicine.id, {
           ...medicine,
-          generic_names: parseGenericNames(medicine),
+          generic_names: genericNamesOf(medicine),
           batch_count: 0,
           total_quantity_received: medicine.quantity_in_stock,
           total_quantity_remaining: medicine.quantity_in_stock,
@@ -156,7 +142,7 @@ export async function GET() {
           notes: batch.notes,
           medicine: {
             ...batch.medicine,
-            generic_names: parseGenericNames(batch.medicine),
+            generic_names: genericNamesOf(batch.medicine),
           },
         })),
       }

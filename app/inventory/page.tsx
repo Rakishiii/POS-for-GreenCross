@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getStoredUser, type SessionUser } from '@/lib/session'
 import MedicinesSearch, { type MedicineFilters } from '../medicines/MedicinesSearch'
+import PrintReportLink from '@/app/components/PrintReportLink'
+import { roleAtLeast } from '@/lib/roles'
 
 const PAGE_SIZE = 30
 const DEFAULT_FILTERS: MedicineFilters = {
@@ -93,7 +95,13 @@ export default function InventoryPage() {
     return () => window.clearTimeout(timer)
   }, [fetchMedicines, filters.searchQuery])
 
-  const canManage = ['Pharmacist', 'Manager', 'Admin'].includes(currentUser?.role || '')
+  const canManage = roleAtLeast(currentUser?.role, 'Pharmacist')
+  const printParams = new URLSearchParams({
+    search: filters.searchQuery,
+    productType: filters.productTypeFilter,
+    classification: filters.classificationFilter,
+    category: filters.categoryFilter,
+  }).toString()
 
   if (loading) return <div className="py-8 text-center text-sm text-slate-500">Loading inventory...</div>
 
@@ -104,7 +112,11 @@ export default function InventoryPage() {
           <h1 className="text-2xl font-semibold text-slate-900">Inventory</h1>
           <p className="mt-1 text-sm text-slate-600">Stock levels and availability</p>
         </div>
-        {refreshing && <p className="text-xs font-medium text-emerald-700">Updating inventory...</p>}
+        <div className="flex flex-wrap items-center gap-3">
+          {refreshing && <p className="text-xs font-medium text-emerald-700">Updating inventory...</p>}
+          <PrintReportLink href={`/print/inventory?${printParams}`} label="Print inventory" />
+          <PrintReportLink href={`/print/inventory?${printParams}&count=1`} label="Print count sheet" />
+        </div>
       </div>
 
       {error && (

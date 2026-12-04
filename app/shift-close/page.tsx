@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { buildActorHeaders } from '@/lib/client-auth'
 import { getLocalDateInputValue } from '@/lib/shift-date'
 import { getStoredUser, type SessionUser } from '@/lib/session'
+import { formatCurrency } from '@/lib/format'
+import PrintReportLink from '@/app/components/PrintReportLink'
 
 type ShiftSummary = {
   date: string
@@ -44,9 +45,6 @@ type ShiftSummary = {
   }>
 }
 
-const formatCurrency = (value: number) =>
-  new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(value || 0)
-
 function canCloseShift(user: SessionUser | null) {
   return user?.role === 'Manager' || user?.role === 'Admin'
 }
@@ -84,7 +82,6 @@ export default function ShiftClosePage() {
     if (!options.keepMessage) setMessage('')
     try {
       const response = await fetch(`/api/shifts/summary?date=${date}`, {
-        headers: buildActorHeaders(),
       })
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || 'Failed to load shift summary')
@@ -120,7 +117,6 @@ export default function ShiftClosePage() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...buildActorHeaders(),
         },
         body: JSON.stringify({
           date,
@@ -148,9 +144,12 @@ export default function ShiftClosePage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-2xl font-semibold text-slate-900">Shift Close</h1>
-        <p className="mt-1 text-sm text-slate-600">Review daily totals and close the cash drawer</p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold text-slate-900">Shift Close</h1>
+          <p className="mt-1 text-sm text-slate-600">Review daily totals and close the cash drawer</p>
+        </div>
+        <PrintReportLink href={`/print/shift-close?date=${date}`} label="Print day report" />
       </div>
 
       <div className="card p-4">

@@ -1,8 +1,9 @@
 'use client'
 
+import { formatCurrency, formatDate } from '@/lib/format'
+import PrintButton from '@/app/components/PrintButton'
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { buildActorHeaders } from '@/lib/client-auth'
 import { getStoredUser } from '@/lib/session'
 import ErrorModal from '@/app/components/ErrorModal'
 import ConfirmModal from '@/app/components/ConfirmModal'
@@ -44,18 +45,6 @@ type Promotion = {
   active: boolean
   active_now: boolean
   targets: PromotionTarget[]
-}
-
-function formatCurrency(value: number) {
-  return new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(value)
-}
-
-function formatDate(value: string) {
-  return new Date(value).toLocaleDateString('en-PH', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  })
 }
 
 function toDateInputValue(date: Date) {
@@ -190,7 +179,6 @@ export default function PromotionsPage() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...buildActorHeaders(),
         },
         body: JSON.stringify({ batch_ids: [batchId] }),
       })
@@ -215,7 +203,6 @@ export default function PromotionsPage() {
     try {
       const response = await fetch(`/api/promotions/${promotionId}`, {
         method: 'DELETE',
-        headers: buildActorHeaders(),
       })
       if (!response.ok) {
         const data = await response.json().catch(() => ({}))
@@ -267,7 +254,6 @@ export default function PromotionsPage() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...buildActorHeaders(),
         },
         body: JSON.stringify(payload),
       })
@@ -306,11 +292,14 @@ export default function PromotionsPage() {
     <div className="space-y-6">
       {error && <ErrorModal open={!!error} title="Error" message={error} onClose={() => setError('')} />}
 
-      <div className="flex flex-col gap-2">
-        <h1 className="text-2xl font-semibold text-slate-900">Promotions</h1>
-        <p className="text-sm text-slate-600">
-          Create batch-specific promotions for near-expiry stock. Non-targeted batches stay unchanged.
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex flex-col gap-2">
+          <h1 className="text-2xl font-semibold text-slate-900">Promotions</h1>
+          <p className="text-sm text-slate-600">
+            Create batch-specific promotions for near-expiry stock. Non-targeted batches stay unchanged.
+          </p>
+        </div>
+        <PrintButton label="Print promotions" />
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">

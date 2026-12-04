@@ -25,7 +25,7 @@ export async function POST(request: NextRequest) {
 
     const userCount = await prisma.user.count()
     if (userCount > 0) {
-      const access = requireAdmin(request)
+      const access = await requireAdmin(request)
       if (access.response) return access.response
     }
 

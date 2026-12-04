@@ -2,9 +2,11 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { buildActorHeaders } from '@/lib/client-auth'
-import { getStoredUser } from '@/lib/session'
 import Link from 'next/link'
+import { getStoredUser, type SessionUser } from '@/lib/session'
+import { formatDate } from '@/lib/format'
+import ConfirmModal from '@/app/components/ConfirmModal'
+import PrintButton from '@/app/components/PrintButton'
 
 interface User {
   id: number
@@ -15,13 +17,33 @@ interface User {
   created_at: string
 }
 
+const ROLE_BADGE: Record<string, string> = {
+  Admin: 'bg-red-100 text-red-800',
+  Manager: 'bg-blue-100 text-blue-800',
+  Pharmacist: 'bg-emerald-100 text-emerald-800',
+  Cashier: 'bg-slate-100 text-slate-700',
+}
+
+function RoleBadge({ role }: { role: string }) {
+  return <span className={`badge-status ${ROLE_BADGE[role] ?? ROLE_BADGE.Cashier}`}>{role}</span>
+}
+
+function StatusBadge({ active }: { active: boolean }) {
+  return (
+    <span className={`badge-status ${active ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+      {active ? 'Active' : 'Inactive'}
+    </span>
+  )
+}
+
 export default function AccountsPage() {
   const router = useRouter()
   const [users, setUsers] = useState<User[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [currentUser, setCurrentUser] = useState<any>(null)
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState<number | null>(null)
+  const [currentUser, setCurrentUser] = useState<SessionUser | null>(null)
+  const [pendingDeactivate, setPendingDeactivate] = useState<User | null>(null)
+  const [deactivating, setDeactivating] = useState(false)
 
   useEffect(() => {
     const user = getStoredUser()
@@ -32,117 +54,91 @@ export default function AccountsPage() {
       return
     }
 
-    fetchUsers()
+    void (async () => {
+      try {
+        const response = await fetch('/api/auth/users', { cache: 'no-store' })
+        if (!response.ok) throw new Error('Failed to fetch users')
+        setUsers(await response.json())
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to fetch users')
+      } finally {
+        setLoading(false)
+      }
+    })()
   }, [router])
 
-  const fetchUsers = async () => {
+  const deactivate = async () => {
+    if (!pendingDeactivate) return
+    setDeactivating(true)
     try {
-      const response = await fetch('/api/auth/users', {
-        headers: buildActorHeaders(),
-      })
-      if (!response.ok) throw new Error('Failed to fetch users')
-      const data = await response.json()
-      setUsers(data)
-    } catch (err: any) {
-      setError(err.message)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const handleDelete = async (userId: number) => {
-    try {
-      const response = await fetch(`/api/auth/users/${userId}`, {
-        method: 'DELETE',
-        headers: buildActorHeaders(),
-      })
+      const response = await fetch(`/api/auth/users/${pendingDeactivate.id}`, { method: 'DELETE' })
       if (!response.ok) {
         const data = await response.json().catch(() => ({}))
         throw new Error(data.error || 'Failed to deactivate user')
       }
-      setUsers(users.map(u => u.id === userId ? { ...u, is_active: false } : u))
-      setShowDeleteConfirm(null)
-    } catch (err: any) {
-      setError(err.message)
+      setUsers((current) => current.map((u) => (u.id === pendingDeactivate.id ? { ...u, is_active: false } : u)))
+      setPendingDeactivate(null)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to deactivate user')
+    } finally {
+      setDeactivating(false)
     }
   }
 
-  if (loading) {
-    return (
-      <div className="flex justify-center items-center min-h-screen">
-        <p className="text-gray-600">Loading accounts...</p>
-      </div>
-    )
-  }
+  if (!currentUser || currentUser.role !== 'Admin') return null
+  if (loading) return <div className="py-8 text-center text-sm text-slate-500">Loading accounts...</div>
 
-  if (!currentUser || currentUser.role !== 'Admin') {
-    return null
-  }
+  const canDeactivate = (user: User) => user.is_active && user.id !== currentUser.id
 
   return (
-    <div className="p-6 bg-white rounded-lg">
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-3xl font-bold text-gray-800">Accounts Management</h1>
-        <Link href="/accounts/create">
-          <button className="bg-green-600 hover:bg-green-700 text-white font-semibold py-2 px-4 rounded">
+    <div>
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold text-slate-900">Accounts</h1>
+          <p className="mt-1 text-sm text-slate-600">Staff logins and their access level</p>
+        </div>
+        <div className="flex gap-2">
+          <PrintButton label="Print" />
+          <Link href="/accounts/create" className="btn-primary no-print">
             + Create Account
-          </button>
-        </Link>
+          </Link>
+        </div>
       </div>
 
       {error && (
-        <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-4">
-          {error}
-        </div>
+        <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">{error}</div>
       )}
 
       {users.length === 0 ? (
-        <p className="text-gray-500">No accounts found.</p>
+        <div className="card p-8 text-center text-sm text-slate-500">No accounts found.</div>
       ) : (
-        <>
-          {/* Desktop: Table View */}
-          <div className="hidden md:block overflow-x-auto">
-            <table className="w-full border-collapse border border-gray-300">
-              <thead className="bg-gray-100">
+        <div className="card overflow-hidden">
+          <div className="hidden overflow-x-auto md:block">
+            <table className="w-full divide-y divide-slate-200 text-sm">
+              <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
                 <tr>
-                  <th className="border border-gray-300 px-4 py-2 text-left">Name</th>
-                  <th className="border border-gray-300 px-4 py-2 text-left">Email</th>
-                  <th className="border border-gray-300 px-4 py-2 text-left">Role</th>
-                  <th className="border border-gray-300 px-4 py-2 text-left">Status</th>
-                  <th className="border border-gray-300 px-4 py-2 text-left">Created</th>
-                  <th className="border border-gray-300 px-4 py-2 text-center">Actions</th>
+                  <th className="px-4 py-2">Name</th>
+                  <th className="px-4 py-2">Email</th>
+                  <th className="px-4 py-2">Role</th>
+                  <th className="px-4 py-2">Status</th>
+                  <th className="px-4 py-2">Created</th>
+                  <th className="no-print px-4 py-2 text-center">Actions</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y divide-slate-200 bg-white">
                 {users.map((user) => (
-                  <tr key={user.id} className="hover:bg-gray-50">
-                    <td className="border border-gray-300 px-4 py-2">{user.name}</td>
-                    <td className="border border-gray-300 px-4 py-2">{user.email}</td>
-                    <td className="border border-gray-300 px-4 py-2">
-                      <span className={`px-3 py-1 rounded text-sm font-semibold ${
-                        user.role === 'Admin' ? 'bg-red-100 text-red-800' :
-                        user.role === 'Manager' ? 'bg-blue-100 text-blue-800' :
-                        user.role === 'Pharmacist' ? 'bg-green-100 text-green-800' :
-                        'bg-gray-100 text-gray-800'
-                      }`}>
-                        {user.role}
-                      </span>
-                    </td>
-                    <td className="border border-gray-300 px-4 py-2">
-                      <span className={`px-2 py-1 rounded text-sm ${
-                        user.is_active ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
-                      }`}>
-                        {user.is_active ? 'Active' : 'Inactive'}
-                      </span>
-                    </td>
-                    <td className="border border-gray-300 px-4 py-2">
-                      {new Date(user.created_at).toLocaleDateString()}
-                    </td>
-                    <td className="border border-gray-300 px-4 py-2 text-center">
+                  <tr key={user.id} className="hover:bg-slate-50">
+                    <td className="px-4 py-2 font-medium text-slate-900">{user.name}</td>
+                    <td className="px-4 py-2 text-slate-600">{user.email}</td>
+                    <td className="px-4 py-2"><RoleBadge role={user.role} /></td>
+                    <td className="px-4 py-2"><StatusBadge active={user.is_active} /></td>
+                    <td className="px-4 py-2 text-slate-600">{formatDate(user.created_at)}</td>
+                    <td className="no-print px-4 py-2 text-center">
                       <button
-                        onClick={() => setShowDeleteConfirm(user.id)}
-                        className="bg-red-600 hover:bg-red-700 text-white px-3 py-1 rounded text-sm"
-                        disabled={user.id === currentUser?.id}
+                        onClick={() => setPendingDeactivate(user)}
+                        disabled={!canDeactivate(user)}
+                        className="btn-danger px-3 py-1 text-xs disabled:cursor-not-allowed disabled:opacity-40"
+                        title={user.id === currentUser.id ? 'You cannot deactivate your own account' : undefined}
                       >
                         Deactivate
                       </button>
@@ -153,73 +149,37 @@ export default function AccountsPage() {
             </table>
           </div>
 
-          {/* Mobile: Card View */}
-          <div className="space-y-3 md:hidden">
+          <div className="divide-y divide-slate-200 md:hidden">
             {users.map((user) => (
-              <div key={user.id} className="rounded-lg border border-gray-300 p-4">
-                <div className="mb-3">
-                  <p className="text-lg font-semibold text-gray-900">{user.name}</p>
-                  <p className="text-sm text-gray-600">{user.email}</p>
+              <div key={user.id} className="p-4">
+                <p className="font-semibold text-slate-900">{user.name}</p>
+                <p className="text-sm text-slate-600">{user.email}</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <RoleBadge role={user.role} />
+                  <StatusBadge active={user.is_active} />
                 </div>
-
-                <div className="mb-3 flex flex-wrap gap-2">
-                  <span className={`px-3 py-1 rounded text-sm font-semibold ${
-                    user.role === 'Admin' ? 'bg-red-100 text-red-800' :
-                    user.role === 'Manager' ? 'bg-blue-100 text-blue-800' :
-                    user.role === 'Pharmacist' ? 'bg-green-100 text-green-800' :
-                    'bg-gray-100 text-gray-800'
-                  }`}>
-                    {user.role}
-                  </span>
-                  <span className={`px-2 py-1 rounded text-sm ${
-                    user.is_active ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
-                  }`}>
-                    {user.is_active ? 'Active' : 'Inactive'}
-                  </span>
-                </div>
-
-                <p className="mb-3 text-xs text-gray-600">
-                  Created: {new Date(user.created_at).toLocaleDateString()}
-                </p>
-
-                <button
-                  onClick={() => setShowDeleteConfirm(user.id)}
-                  className="w-full bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded font-semibold"
-                  disabled={user.id === currentUser?.id}
-                >
-                  Deactivate Account
-                </button>
+                <p className="mt-2 text-xs text-slate-500">Created {formatDate(user.created_at)}</p>
+                {canDeactivate(user) && (
+                  <button onClick={() => setPendingDeactivate(user)} className="btn-danger no-print mt-3 w-full">
+                    Deactivate account
+                  </button>
+                )}
               </div>
             ))}
           </div>
-        </>
-      )}
-
-      {/* Delete Confirmation Modal */}
-      {showDeleteConfirm !== null && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg p-6 max-w-sm">
-            <h2 className="text-xl font-bold mb-4">Deactivate Account</h2>
-            <p className="text-gray-600 mb-6">
-              This account will be marked inactive and kept for sales history.
-            </p>
-            <div className="flex gap-3">
-              <button
-                onClick={() => setShowDeleteConfirm(null)}
-                className="flex-1 bg-gray-300 hover:bg-gray-400 text-gray-800 px-4 py-2 rounded"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => handleDelete(showDeleteConfirm)}
-                className="flex-1 bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded"
-              >
-                Deactivate
-              </button>
-            </div>
-          </div>
         </div>
       )}
+
+      <ConfirmModal
+        open={pendingDeactivate !== null}
+        title="Deactivate account"
+        message={`${pendingDeactivate?.name ?? 'This account'} will no longer be able to log in. The account is kept for sales history.`}
+        confirmLabel="Deactivate"
+        tone="danger"
+        loading={deactivating}
+        onConfirm={deactivate}
+        onClose={() => setPendingDeactivate(null)}
+      />
     </div>
   )
 }

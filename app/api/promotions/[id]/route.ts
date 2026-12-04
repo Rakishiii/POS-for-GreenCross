@@ -13,7 +13,7 @@ export async function PUT(
   { params }: { params: { id: string } }
 ) {
   try {
-    const access = requireAdmin(request)
+    const access = await requireAdmin(request)
     if (access.response) return access.response
 
     const promotionId = parseId(params.id)
@@ -62,7 +62,7 @@ export async function DELETE(
   { params }: { params: { id: string } }
 ) {
   try {
-    const access = requireAdmin(request)
+    const access = await requireAdmin(request)
     if (access.response) return access.response
 
     const promotionId = parseId(params.id)

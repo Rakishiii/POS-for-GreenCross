@@ -15,6 +15,7 @@ export type OfflineMedicine = {
 }
 
 export type SalePayload = {
+  client_id?: string
   total_amount: number
   discount_amount: number
   final_amount: number
@@ -35,9 +36,6 @@ export type SalePayload = {
     price: number
   }>
 }
-
-// Include optional client_id for idempotency when syncing queued sales
-export type SalePayloadWithClient = SalePayload & { client_id?: string }
 
 type QueuedSale = {
   id: string
@@ -186,37 +184,12 @@ export async function cacheMedicines(medicines: OfflineMedicine[]) {
   })
 }
 
-export async function searchCachedMedicines(query: string) {
-  if (!isBrowser() || !query.trim()) return []
-
-  const medicines = await withStore<OfflineMedicine[]>(MEDICINES_STORE, 'readonly', (store) =>
+/** All medicines saved on this device, for when the server can't be reached. */
+export async function getCachedMedicines() {
+  if (!isBrowser()) return [] as OfflineMedicine[]
+  return withStore<OfflineMedicine[]>(MEDICINES_STORE, 'readonly', (store) =>
     requestToPromise<OfflineMedicine[]>(store.getAll())
   )
-
-  const lowerQuery = query.toLowerCase()
-
-  return medicines.filter((medicine) => {
-    const name = (medicine.medicine_name || '').toString().toLowerCase()
-    const generic = (medicine.generic_name || '').toString().toLowerCase()
-    const genericNames = Array.isArray(medicine.generic_names)
-      ? medicine.generic_names
-      : typeof medicine.generic_names === 'string' && medicine.generic_names.trim()
-        ? (() => {
-            try {
-              const parsed = JSON.parse(medicine.generic_names as string)
-              return Array.isArray(parsed) ? parsed : [medicine.generic_names as string]
-            } catch {
-              return (medicine.generic_names as string).split(',').map((value) => value.trim()).filter(Boolean)
-            }
-          })()
-        : []
-
-    return (
-      name.includes(lowerQuery) ||
-      generic.includes(lowerQuery) ||
-      genericNames.some((value) => (value || '').toString().toLowerCase().includes(lowerQuery))
-    )
-  })
 }
 
 export async function applySaleToMedicineCache(payload: SalePayload) {
@@ -237,14 +210,24 @@ export async function applySaleToMedicineCache(payload: SalePayload) {
   })
 }
 
-export async function enqueueSale(payload: SalePayload) {
+/**
+ * Unique id for a sale, sent as client_id so a retried sale is never recorded twice.
+ * crypto.randomUUID only exists on https/localhost; phones on the LAN use plain http.
+ */
+export function createClientId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  const bytes = new Uint8Array(16)
+  crypto.getRandomValues(bytes)
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+export async function enqueueSale(payload: SalePayload, id = payload.client_id || createClientId()) {
   if (!isBrowser()) return
 
   const entry: QueuedSale = {
-    id:
-      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-        ? crypto.randomUUID()
-        : `${Date.now()}-${Math.random()}`,
+    id,
     payload,
     createdAt: Date.now(),
   }
@@ -278,7 +261,7 @@ export async function syncQueuedSales(): Promise<SyncResult> {
 
     for (const queuedSale of orderedQueue) {
       try {
-        const body: SalePayloadWithClient = { ...queuedSale.payload, client_id: queuedSale.id }
+        const body: SalePayload = { ...queuedSale.payload, client_id: queuedSale.id }
         const response = await fetch('/api/sales', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -286,18 +269,17 @@ export async function syncQueuedSales(): Promise<SyncResult> {
         })
 
         if (!response.ok) {
-          // If the server reports a permanent validation error (eg. insufficient stock),
-          // move this queued sale to the failed store so it won't be retried endlessly.
-          const text = await response.text().catch(() => '')
-          const isPermanent = response.status >= 400 && response.status < 500
-          if (isPermanent) {
-            await moveToFailedStore(queuedSale, text || `HTTP ${response.status}`)
-            await removeQueuedSale(queuedSale.id)
-          }
-          // For server 5xx or network issues, stop processing further to preserve order.
-          if (response.status >= 500) {
+          // Logged out: keep everything queued and retry after the next login.
+          // Server errors: stop here to preserve order and retry later.
+          if (response.status === 401 || response.status >= 500) {
             break
           }
+
+          // Anything else is a problem with this sale itself (eg. insufficient stock):
+          // move it to the failed store so it isn't retried forever.
+          const data = await response.json().catch(() => null)
+          await moveToFailedStore(queuedSale, data?.error || `HTTP ${response.status}`)
+          await removeQueuedSale(queuedSale.id)
           continue
         }
 

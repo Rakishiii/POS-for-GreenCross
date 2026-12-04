@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma'
+import { syncMedicineFromBatches } from '@/lib/batch-stock'
 import { getAuditActorLabel } from '@/lib/audit'
 import { MAX_STOCK_QUANTITY, parseIntegerInRange, sanitizeString } from '@/lib/validation'
 import { requireManager } from '@/lib/server-auth'
@@ -38,54 +39,9 @@ function parseQuantityChange(input: unknown) {
   return { value }
 }
 
-async function syncMedicineFromBatches(tx: any, medicineId: number) {
-  const activeBatches = await tx.batch.findMany({
-    where: {
-      medicine_id: medicineId,
-      is_active: true,
-    },
-    orderBy: { expiry_date: 'asc' },
-  })
-
-  const nearestBatch = activeBatches[0] ?? null
-  const totalQuantity = activeBatches.reduce(
-    (sum: number, batch: { quantity_remaining: number }) => sum + batch.quantity_remaining,
-    0
-  )
-
-  const medicine = await tx.medicine.findUnique({
-    where: { id: medicineId },
-    select: {
-      expiry_date: true,
-      cost_price: true,
-      wholesaler_price: true,
-      reseller_price: true,
-      selling_price: true,
-    },
-  })
-
-  if (!medicine) {
-    throw new Error('Medicine not found while syncing stock.')
-  }
-
-  await tx.medicine.update({
-    where: { id: medicineId },
-    data: {
-      quantity_in_stock: totalQuantity,
-      expiry_date: nearestBatch?.expiry_date ?? medicine.expiry_date,
-      cost_price: nearestBatch?.cost_price ?? medicine.cost_price,
-      wholesaler_price: nearestBatch?.wholesaler_price ?? medicine.wholesaler_price,
-      reseller_price: nearestBatch?.reseller_price ?? medicine.reseller_price,
-      selling_price: nearestBatch?.selling_price ?? medicine.selling_price,
-    },
-  })
-
-  return totalQuantity
-}
-
 export async function GET(request: NextRequest) {
   try {
-    const access = requireManager(request)
+    const access = await requireManager(request)
     if (access.response) return access.response
 
     const adjustments = await prisma.stockAdjustment.findMany({
@@ -119,7 +75,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const access = requireManager(request)
+    const access = await requireManager(request)
     if (access.response) return access.response
 
     const body = await request.json()
@@ -230,6 +186,7 @@ export async function POST(request: NextRequest) {
       })
 
       const newMedicineStock = await syncMedicineFromBatches(tx, medicineId.value)
+      if (newMedicineStock === null) throw new Error('Medicine not found while syncing stock.')
 
       const adjustment = await tx.stockAdjustment.create({
         data: {

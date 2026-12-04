@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { roleAtLeast } from '@/lib/roles'
 
 const navItems = [
   { href: '/dashboard', label: 'Dashboard' },
@@ -19,77 +20,56 @@ const navItems = [
   { href: '/backups', label: 'Backups', minRole: 'Admin' },
 ]
 
-const roleOrder: Record<string, number> = {
-  Cashier: 1,
-  Pharmacist: 2,
-  Manager: 3,
-  Admin: 4,
-}
-
 function isActive(pathname: string, href: string) {
-  if (href === '/') return pathname === '/'
   return pathname === href || pathname.startsWith(`${href}/`)
 }
 
-export function DesktopSidebarLinks({ currentUser }: { currentUser?: any }) {
+function useVisibleItems(role: string | undefined) {
   const pathname = usePathname()
+  return navItems
+    .filter((item) => !item.minRole || roleAtLeast(role, item.minRole))
+    .map((item) => ({ ...item, active: isActive(pathname, item.href) }))
+}
 
-  const visibleItems = navItems.filter(item => {
-    if (!item.minRole) return true
-    return (roleOrder[currentUser?.role || ''] || 0) >= roleOrder[item.minRole]
-  })
+export function DesktopSidebarLinks({ role }: { role?: string }) {
+  const items = useVisibleItems(role)
 
   return (
-    <div className="space-y-0.5">
-      {visibleItems.map((item) => {
-        const active = isActive(pathname, item.href)
-
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            className={`flex items-center justify-between rounded-lg px-3 py-1.5 text-sm font-medium leading-tight transition ${
-              active
-                ? 'bg-white text-emerald-800 shadow-sm'
-                : 'text-emerald-50 hover:bg-emerald-700/55 hover:text-white'
-            }`}
-          >
-            <span>{item.label}</span>
-            {active && <span className="h-2 w-2 rounded-full bg-emerald-500" />}
-          </Link>
-        )
-      })}
-    </div>
+    <nav className="space-y-0.5">
+      {items.map((item) => (
+        <Link
+          key={item.href}
+          href={item.href}
+          aria-current={item.active ? 'page' : undefined}
+          className={`flex items-center justify-between rounded-lg px-3 py-1.5 text-sm font-medium leading-tight transition ${
+            item.active ? 'bg-white text-emerald-800 shadow-sm' : 'text-emerald-50 hover:bg-emerald-700/55 hover:text-white'
+          }`}
+        >
+          <span>{item.label}</span>
+          {item.active && <span className="h-2 w-2 rounded-full bg-emerald-500" />}
+        </Link>
+      ))}
+    </nav>
   )
 }
 
-export function MobileTopLinks({ currentUser }: { currentUser?: any }) {
-  const pathname = usePathname()
-
-  const visibleItems = navItems.filter(item => {
-    if (!item.minRole) return true
-    return (roleOrder[currentUser?.role || ''] || 0) >= roleOrder[item.minRole]
-  })
+export function MobileTopLinks({ role }: { role?: string }) {
+  const items = useVisibleItems(role)
 
   return (
-    <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
-      {visibleItems.map((item) => {
-        const active = isActive(pathname, item.href)
-
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            className={`whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold transition ${
-              active
-                ? 'bg-emerald-600 text-white'
-                : 'bg-white text-emerald-800 ring-1 ring-emerald-200 hover:bg-emerald-50'
-            }`}
-          >
-            {item.label}
-          </Link>
-        )
-      })}
-    </div>
+    <nav className="mt-3 flex gap-2 overflow-x-auto pb-1">
+      {items.map((item) => (
+        <Link
+          key={item.href}
+          href={item.href}
+          aria-current={item.active ? 'page' : undefined}
+          className={`whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+            item.active ? 'bg-emerald-600 text-white' : 'bg-white text-emerald-800 ring-1 ring-emerald-200 hover:bg-emerald-50'
+          }`}
+        >
+          {item.label}
+        </Link>
+      ))}
+    </nav>
   )
 }

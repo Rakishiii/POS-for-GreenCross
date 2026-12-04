@@ -1,20 +1,23 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { getStoredUser, type SessionUser } from '@/lib/session'
 import ErrorModal from '@/app/components/ErrorModal'
 import FailedQueuedSales from './FailedQueuedSales'
 import { getPriceByMode, usePriceMode } from '@/lib/pricing'
+import { formatCurrency, getGenericDisplay, parseGenericNames } from '@/lib/format'
+import { roleAtLeast } from '@/lib/roles'
 import {
   OFFLINE_QUEUE_EVENT,
   applySaleToMedicineCache,
+  createClientId,
   cacheMedicines,
   enqueueSale,
+  getCachedMedicines,
   getQueuedSalesCount,
+  type OfflineMedicine,
   type SalePayload,
-  searchCachedMedicines,
-  syncQueuedSales,
 } from '@/lib/offline-pos'
 
 type Medicine = {
@@ -72,9 +75,6 @@ type StockBreakdown = {
   promoBatch: NonNullable<Medicine['batches']>[number] | null
 }
 
-const formatCurrency = (value: number) =>
-  new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(value)
-
 function pickPrice(...values: Array<number | string | null | undefined>) {
   for (const value of values) {
     const parsed = Number(value)
@@ -83,10 +83,17 @@ function pickPrice(...values: Array<number | string | null | undefined>) {
   return 0
 }
 
+const SEARCH_DEBOUNCE_MS = 120
+const MAX_SEARCH_RESULTS = 30
+const PROMOTION_REFRESH_MS = 60_000
+
+type IndexedMedicine = { medicine: Medicine; haystack: string }
+
 export default function POSPage() {
   const router = useRouter()
+  const [medicines, setMedicines] = useState<Medicine[]>([])
   const [searchQuery, setSearchQuery] = useState('')
-  const [searchResults, setSearchResults] = useState<Medicine[]>([])
+  const [debouncedQuery, setDebouncedQuery] = useState('')
   const [cart, setCart] = useState<CartItem[]>([])
   const [editQty, setEditQty] = useState<Record<string, string>>({})
   const [alerts, setAlerts] = useState<string[]>([])
@@ -96,9 +103,8 @@ export default function POSPage() {
   const [isProcessing, setIsProcessing] = useState(false)
   const [modalMessage, setModalMessage] = useState<string | null>(null)
   const [modalTitle, setModalTitle] = useState<string | null>(null)
-  const [isOffline, setIsOffline] = useState<boolean>(typeof window !== 'undefined' ? !navigator.onLine : false)
+  const [isOffline, setIsOffline] = useState(false)
   const [queuedSalesCount, setQueuedSalesCount] = useState<number>(0)
-  const [isSyncingQueuedSales, setIsSyncingQueuedSales] = useState(false)
   const [showFailedModal, setShowFailedModal] = useState(false)
   const [currentUser, setCurrentUser] = useState<SessionUser | null>(null)
   const [promotionsMap, setPromotionsMap] = useState<Record<number, AppliedPromotion | null>>({})
@@ -110,12 +116,12 @@ export default function POSPage() {
   const [selectedBatchByMedicineId, setSelectedBatchByMedicineId] = useState<Record<number, string>>({})
 
   const requiresCustomerName = priceMode !== 'srp'
-  const canSelectBatch = ['Admin', 'Manager'].includes(currentUser?.role || '')
+  const canSelectBatch = roleAtLeast(currentUser?.role, 'Manager')
   const hasPrescriptionItems = cart.some((item) => item.requires_prescription)
 
   const loadPromotions = useCallback(async () => {
     try {
-      const res = await fetch('/api/promotions?active=true')
+      const res = await fetch('/api/promotions?active=true', { cache: 'no-store' })
       if (!res.ok) return
       const data = await res.json()
       const map: Record<number, AppliedPromotion | null> = {}
@@ -128,83 +134,69 @@ export default function POSPage() {
               name: p.name,
               type: p.type,
               value: p.value,
-                rule: p.rule,
+              rule: p.rule,
               eligibleQuantity: t.batch?.quantity_remaining ?? 0,
               batchId: t.batch?.id ?? null,
               batchNumber: t.batch?.batch_number ?? null,
-                batchRemaining: t.batch?.quantity_remaining ?? null,
+              batchRemaining: t.batch?.quantity_remaining ?? null,
             }
           }
         })
       })
       setPromotionsMap(map)
     } catch {
-      // ignore
+      // offline: keep the last loaded promotions
     }
   }, [])
-
-  useEffect(() => {
-    void loadPromotions()
-  }, [loadPromotions])
-
-  // allow reloading promotions when searching so new promos appear without page reload
-  const reloadPromotions = useCallback(async () => {
-    await loadPromotions()
-  }, [loadPromotions])
-
-  const buildAuditHeaders = (): Record<string, string> => {
-    if (!currentUser) return {}
-
-    return {
-      'x-actor-name': currentUser.name,
-      'x-actor-role': currentUser.role,
-    }
-  }
 
   const refreshQueueCount = useCallback(async () => {
-    const count = await getQueuedSalesCount()
-    setQueuedSalesCount(count)
+    setQueuedSalesCount(await getQueuedSalesCount())
   }, [])
 
+  // Load products once (server first, device cache when offline) and keep promotions fresh.
   useEffect(() => {
     setCurrentUser(getStoredUser())
-    // Fetch latest medicines from server and populate offline cache
+    setIsOffline(!navigator.onLine)
+    let cancelled = false
+
     void (async () => {
       try {
-        const res = await fetch('/api/medicines')
-        if (res.ok) {
-          const data = await res.json()
-          // ensure we pass an array of OfflineMedicine-shaped objects
-          await cacheMedicines(data)
-        }
-      } catch (e) {
-        // ignore cache errors
+        const res = await fetch('/api/medicines', { cache: 'no-store' })
+        if (!res.ok) throw new Error('Failed to load products')
+        const data: Medicine[] = await res.json()
+        if (!cancelled) setMedicines(data)
+        void cacheMedicines(data as unknown as OfflineMedicine[]).catch(() => {})
+      } catch {
+        const cached = await getCachedMedicines().catch(() => [])
+        if (!cancelled) setMedicines(cached as unknown as Medicine[])
       }
     })()
+
+    void loadPromotions()
     void refreshQueueCount()
 
+    const promoInterval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void loadPromotions()
+    }, PROMOTION_REFRESH_MS)
+    const onFocus = () => void loadPromotions()
     const onQueueEvent = () => void refreshQueueCount()
-    window.addEventListener(OFFLINE_QUEUE_EVENT, onQueueEvent)
-
-    const onOnline = () => {
-      setIsOffline(false)
-      setIsSyncingQueuedSales(true)
-      void syncQueuedSales().finally(() => {
-        setIsSyncingQueuedSales(false)
-        void refreshQueueCount()
-      })
-    }
-
+    const onOnline = () => setIsOffline(false)
     const onOffline = () => setIsOffline(true)
+
+    window.addEventListener('focus', onFocus)
+    window.addEventListener(OFFLINE_QUEUE_EVENT, onQueueEvent)
     window.addEventListener('online', onOnline)
     window.addEventListener('offline', onOffline)
 
     return () => {
+      cancelled = true
+      window.clearInterval(promoInterval)
+      window.removeEventListener('focus', onFocus)
       window.removeEventListener(OFFLINE_QUEUE_EVENT, onQueueEvent)
       window.removeEventListener('online', onOnline)
       window.removeEventListener('offline', onOffline)
     }
-  }, [refreshQueueCount])
+  }, [loadPromotions, refreshQueueCount])
 
   useEffect(() => {
     if (!requiresCustomerName) {
@@ -218,31 +210,35 @@ export default function POSPage() {
     }
   }, [canSelectBatch])
 
-  const handleSearch = useCallback(async (q: string) => {
-    if (!q || q.trim().length === 0) {
-      setSearchResults([])
-      return
-    }
-    // refresh promotions so recently-created promos are visible without reload
-    void reloadPromotions()
-    const res = await searchCachedMedicines(q)
-    setSearchResults(res)
-  }, [])
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedQuery(searchQuery.trim().toLowerCase()), SEARCH_DEBOUNCE_MS)
+    return () => window.clearTimeout(timer)
+  }, [searchQuery])
 
-  const getGenericDisplay = useCallback((medicine: Medicine) => {
-    if (Array.isArray(medicine.generic_names)) {
-      return medicine.generic_names.filter(Boolean).join(', ')
-    }
-    if (typeof medicine.generic_names === 'string' && medicine.generic_names.trim()) {
-      try {
-        const parsed = JSON.parse(medicine.generic_names)
-        if (Array.isArray(parsed)) return parsed.filter(Boolean).join(', ')
-      } catch {
-        return medicine.generic_names
+  // Lower-cased search text per product, built once per product list.
+  const searchIndex = useMemo<IndexedMedicine[]>(
+    () =>
+      medicines.map((medicine) => ({
+        medicine,
+        haystack: [medicine.medicine_name, medicine.generic_name, ...parseGenericNames(medicine.generic_names)]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase(),
+      })),
+    [medicines]
+  )
+
+  const searchResults = useMemo(() => {
+    if (!debouncedQuery) return []
+    const results: Medicine[] = []
+    for (const entry of searchIndex) {
+      if (entry.haystack.includes(debouncedQuery)) {
+        results.push(entry.medicine)
+        if (results.length >= MAX_SEARCH_RESULTS) break
       }
     }
-    return medicine.generic_name || ''
-  }, [])
+    return results
+  }, [debouncedQuery, searchIndex])
 
   const getPromotionLabel = useCallback((promotion: AppliedPromotion | null | undefined) => {
     if (!promotion) return ''
@@ -274,33 +270,23 @@ export default function POSPage() {
     const basePrice = getBatchModePrice(promoBatch, medicine)
 
     if (!promotion) {
-      return {
-        basePrice,
-        promoPrice: null as number | null,
-        promotion: null,
-      }
+      return { basePrice, promoPrice: null as number | null, promotion: null }
     }
 
     if (promotion.type === 'percent' && promotion.value) {
-      const promoPrice = Math.max(0, basePrice * (1 - promotion.value / 100))
-      return { basePrice, promoPrice, promotion }
+      return { basePrice, promoPrice: Math.max(0, basePrice * (1 - promotion.value / 100)), promotion }
     }
 
     if (promotion.type === 'fixed' && promotion.value) {
-      const promoPrice = Math.max(0, basePrice - promotion.value)
-      return { basePrice, promoPrice, promotion }
+      return { basePrice, promoPrice: Math.max(0, basePrice - promotion.value), promotion }
     }
 
-    return {
-      basePrice,
-      promoPrice: basePrice,
-      promotion,
-    }
+    return { basePrice, promoPrice: basePrice, promotion }
   }, [getBatchModePrice, promotionsMap])
 
   const getStockBreakdown = useCallback((medicine: Medicine): StockBreakdown => {
     const promotion = promotionsMap[medicine.id]
-    const activeBatches = [...(medicine.batches ?? [])]
+    const activeBatches = (medicine.batches ?? [])
       .filter((batch) => batch.is_active !== false && batch.quantity_remaining > 0)
       .sort((a, b) => {
         const aTime = a.expiry_date ? new Date(a.expiry_date).getTime() : 0
@@ -312,17 +298,11 @@ export default function POSPage() {
       ? activeBatches.find((batch) => batch.id === promotion.batchId) ?? null
       : null
     const promoBatchId = promoBatch?.id ?? null
-    const promoStock = promoBatchId
-      ? activeBatches.find((batch) => batch.id === promoBatchId)?.quantity_remaining ?? 0
-      : 0
-    const regularBatches = activeBatches
-      .filter((batch) => batch.id !== promoBatchId)
-    const regularStock = regularBatches
-      .reduce((sum, batch) => sum + batch.quantity_remaining, 0)
+    const regularBatches = activeBatches.filter((batch) => batch.id !== promoBatchId)
 
     return {
-      regularStock,
-      promoStock,
+      regularStock: regularBatches.reduce((sum, batch) => sum + batch.quantity_remaining, 0),
+      promoStock: promoBatch?.quantity_remaining ?? 0,
       promoBatchId,
       regularBatches,
       promoBatch,
@@ -358,34 +338,28 @@ export default function POSPage() {
         sale_label: saleLabel,
       }, ...prev]
     })
-  }, [getPromotionPricing])
+  }, [])
 
   const applyLineDiscount = useCallback((cartKey: string, discountPercent: number) => {
     setCart((prev) => prev.map((item) => {
       if (item.cart_key !== cartKey) return item
 
       const originalPrice = item.original_price || item.unit_price
-      const discountedPrice = Math.max(0, originalPrice * (1 - discountPercent / 100))
-
       return {
         ...item,
         original_price: originalPrice,
-        unit_price: discountedPrice,
+        unit_price: Math.max(0, originalPrice * (1 - discountPercent / 100)),
         discount_percent: discountPercent,
       }
     }))
   }, [])
 
   const clearLineDiscount = useCallback((cartKey: string) => {
-    setCart((prev) => prev.map((item) => {
-      if (item.cart_key !== cartKey) return item
-
-      return {
-        ...item,
-        unit_price: item.original_price || item.unit_price,
-        discount_percent: 0,
-      }
-    }))
+    setCart((prev) => prev.map((item) => (
+      item.cart_key !== cartKey
+        ? item
+        : { ...item, unit_price: item.original_price || item.unit_price, discount_percent: 0 }
+    )))
   }, [])
 
   const updateQuantity = useCallback((cartKey: string, qty: number) => {
@@ -394,13 +368,12 @@ export default function POSPage() {
 
   const removeFromCart = useCallback((cartKey: string) => setCart((prev) => prev.filter((p) => p.cart_key !== cartKey)), [])
 
-  const calculateTotal = useCallback(() => {
+  const { subtotal, discountAmount, finalTotal } = useMemo(() => {
     const subtotal = cart.reduce((s, it) => s + it.unit_price * it.cart_quantity, 0)
     let discountAmount = 0
     if (discountType === 'senior') discountAmount = subtotal * 0.2
-    if (discountType === 'custom') discountAmount = (customDiscount / 100) * subtotal
-    const finalTotal = Math.max(0, subtotal - discountAmount)
-    return { subtotal, discountAmount, finalTotal }
+    if (discountType === 'custom') discountAmount = (Math.min(100, Math.max(0, customDiscount)) / 100) * subtotal
+    return { subtotal, discountAmount, finalTotal: Math.max(0, subtotal - discountAmount) }
   }, [cart, customDiscount, discountType])
 
   const resetAfterQueuedSale = useCallback(() => {
@@ -414,8 +387,8 @@ export default function POSPage() {
   }, [])
 
   const queueSaleForLater = useCallback(
-    async (saleData: SalePayload) => {
-      await enqueueSale(saleData)
+    async (saleData: SalePayload, clientId: string) => {
+      await enqueueSale(saleData, clientId)
       await applySaleToMedicineCache(saleData)
       await refreshQueueCount()
       resetAfterQueuedSale()
@@ -426,7 +399,7 @@ export default function POSPage() {
     [refreshQueueCount, resetAfterQueuedSale]
   )
 
-  async function confirmSale() {
+  async function completeSale() {
     if (cart.length === 0) {
       setModalTitle('Cart empty')
       setModalMessage('Cart is empty.')
@@ -443,31 +416,27 @@ export default function POSPage() {
     if (requiresCustomerName && !customerName.trim()) {
       setModalTitle('Customer name required')
       setModalMessage('Please enter the reseller or wholesaler customer name before completing this sale.')
-      setIsProcessing(false)
       return
     }
 
     if (hasPrescriptionItems && (!prescriptionReference.trim() || !prescriptionPatient.trim())) {
       setModalTitle('Prescription details required')
       setModalMessage('Please enter the prescription number/reference and patient name before completing this sale.')
-      setIsProcessing(false)
       return
     }
 
     setIsProcessing(true)
-    const { subtotal, discountAmount, finalTotal } = calculateTotal()
     const saleItems: SalePayload['items'] = cart.map((item) => {
+      // Buy-X-take-Y promos hand over extra units; the server re-checks this.
       let stock_quantity = item.cart_quantity
-      try {
-        const rule = item.promotion?.rule ?? null
-        if (item.promotion && item.promotion.type === 'bogo' && rule) {
+      const rule = item.promotion?.type === 'bogo' ? item.promotion.rule : null
+      if (rule) {
+        try {
           const parsed = typeof rule === 'string' ? JSON.parse(rule) : rule
-          const buyQ = Number(parsed?.buyQuantity || 1)
-          const getQ = Number(parsed?.getQuantity || 0)
-          stock_quantity = item.cart_quantity * (buyQ + getQ)
+          stock_quantity = item.cart_quantity * (Number(parsed?.buyQuantity || 1) + Number(parsed?.getQuantity || 0))
+        } catch {
+          stock_quantity = item.cart_quantity
         }
-      } catch (e) {
-        stock_quantity = item.cart_quantity
       }
 
       return {
@@ -481,7 +450,10 @@ export default function POSPage() {
       }
     })
 
+    // Same id for the live attempt and any offline retry, so the server never records the sale twice.
+    const clientId = createClientId()
     const saleData: SalePayload = {
+      client_id: clientId,
       total_amount: subtotal,
       discount_amount: discountAmount,
       final_amount: finalTotal,
@@ -495,50 +467,37 @@ export default function POSPage() {
       items: saleItems,
     }
 
-    if (typeof window !== 'undefined' && !window.navigator.onLine) {
-      await queueSaleForLater(saleData)
+    if (!window.navigator.onLine) {
+      await queueSaleForLater(saleData, clientId)
       return
     }
 
     try {
       const response = await fetch('/api/sales', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...buildAuditHeaders(),
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(saleData),
       })
 
-      const result = await response.json()
+      const result = await response.json().catch(() => ({}))
       if (response.ok && result.saleId) {
         router.push(`/receipt/${result.saleId}`)
         return
       }
 
-      setModalTitle('Sale error')
-      setModalMessage(`Error: ${result.error || 'Failed to complete sale'}`)
-      setIsProcessing(false)
-    } catch (error) {
-      if (typeof window !== 'undefined' && !window.navigator.onLine) {
-        await queueSaleForLater(saleData)
-        return
+      if (response.status === 401) {
+        setModalTitle('Session ended')
+        setModalMessage('Your login has expired. Please log in again. The sale was not recorded.')
+      } else {
+        setModalTitle('Sale error')
+        setModalMessage(`Error: ${result.error || 'Failed to complete sale'}`)
       }
-      setModalTitle('Sale error')
-      setModalMessage('Error completing sale: ' + (error instanceof Error ? error.message : 'Unknown error'))
       setIsProcessing(false)
+    } catch {
+      // The laptop or router can't be reached: keep the sale on this device.
+      await queueSaleForLater(saleData, clientId)
     }
   }
-
-  const completeSale = async () => confirmSale()
-
-  useEffect(() => {
-    // keep queued count fresh periodically (in case other tabs update)
-    const t = setInterval(() => void refreshQueueCount(), 5000)
-    return () => clearInterval(t)
-  }, [refreshQueueCount])
-
-  const { subtotal, discountAmount, finalTotal } = calculateTotal()
 
   return (
     <div>
@@ -550,11 +509,10 @@ export default function POSPage() {
         </div>
       </div>
 
-      {(isOffline || queuedSalesCount > 0 || isSyncingQueuedSales) && (
+      {(isOffline || queuedSalesCount > 0) && (
         <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50/80 px-3 py-2 text-sm text-emerald-900">
-          {isOffline && <p>Offline mode is active. Sales will be queued on this tablet until connection is back.</p>}
-          {!isOffline && isSyncingQueuedSales && <p>Back online. Syncing {queuedSalesCount} queued sale(s)...</p>}
-          {!isOffline && !isSyncingQueuedSales && queuedSalesCount > 0 && <p>{queuedSalesCount} queued sale(s) are waiting to sync.</p>}
+          {isOffline && <p>Offline mode is active. Sales will be queued on this device until the connection is back.</p>}
+          {!isOffline && queuedSalesCount > 0 && <p>{queuedSalesCount} queued sale(s) are waiting to sync.</p>}
           <div className="mt-2">
             <button onClick={() => setShowFailedModal(true)} className="rounded-md bg-rose-50 px-2 py-1 text-sm font-semibold text-rose-700 hover:bg-rose-100">Manage failed queued sales</button>
           </div>
@@ -568,14 +526,20 @@ export default function POSPage() {
             <input
               type="text"
               value={searchQuery}
-              onChange={(e) => {
-                const v = e.target.value
-                setSearchQuery(v)
-                void handleSearch(v)
-              }}
+              onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Medicine or generic name"
               className="input-field mt-3"
+              autoComplete="off"
+              enterKeyHint="search"
             />
+            {debouncedQuery && searchResults.length === 0 && (
+              <p className="mt-3 text-sm text-slate-500">
+                {medicines.length === 0 ? 'Loading products...' : 'No products match your search.'}
+              </p>
+            )}
+            {searchResults.length >= MAX_SEARCH_RESULTS && (
+              <p className="mt-2 text-xs text-slate-500">Showing the first {MAX_SEARCH_RESULTS} matches. Type more to narrow down.</p>
+            )}
 
             {searchResults.length > 0 && (
               <div className="mt-3 max-h-56 overflow-y-auto rounded-lg border border-slate-200">
@@ -607,7 +571,7 @@ export default function POSPage() {
                           </span>
                         </div>
                         <div className="text-xs text-slate-500">
-                          {getGenericDisplay(medicine)} - {medicine.strength}
+                          {[getGenericDisplay(medicine), medicine.strength].filter(Boolean).join(' - ')}
                         </div>
                       </div>
 

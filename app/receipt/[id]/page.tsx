@@ -1,90 +1,29 @@
 import Link from 'next/link'
+import { cookies } from 'next/headers'
 import { notFound } from 'next/navigation'
 import { prisma } from '@/lib/prisma'
-import PrintButton from './PrintButton'
+import { isPromotionActive, parsePromotionRule } from '@/lib/promotions'
+import { formatCurrency } from '@/lib/format'
+import { STORE_NAME } from '@/lib/store'
+import PrintButton from '@/app/components/PrintButton'
+import ReceiptSizeMemory, { RECEIPT_SIZE_COOKIE } from './ReceiptSizeMemory'
 
-type SaleItemWithMedicine = {
-  id: number
-  quantity: number
-  stock_quantity: number
-  original_price: number
-  discount_percent: number
-  price: number
-  batch_id: number | null
-  medicine: {
-    medicine_name: string
-    strength: string | null
-  }
+export const dynamic = 'force-dynamic'
+
+type ReceiptSize = 'mini' | 'small' | 'large'
+
+const SIZES: Record<ReceiptSize, { label: string; width: string; padding: string; font: string; fontSize: string; page: string; pageMargin: string }> = {
+  mini: { label: '58mm', width: '58mm', padding: '3mm', font: "'Courier New', monospace", fontSize: '8.5pt', page: 'auto', pageMargin: '0' },
+  small: { label: '80mm', width: '80mm', padding: '5mm', font: "'Courier New', monospace", fontSize: '10pt', page: 'auto', pageMargin: '0' },
+  large: { label: 'A4', width: '100%', padding: '0', font: "'Segoe UI', Arial, sans-serif", fontSize: '11pt', page: 'A4', pageMargin: '12mm' },
 }
 
-type ItemPromoSummary = {
-  label: string
-  extraUnits: number
+function parseSize(value: string | undefined): ReceiptSize | null {
+  return value === 'mini' || value === 'small' || value === 'large' ? value : null
 }
 
-async function getSale(id: number) {
-  const sale = await prisma.sale.findUnique({
-    where: { id },
-    include: {
-      user: true,
-      items: {
-        include: {
-          medicine: true,
-        },
-      },
-    },
-  })
-
-  if (!sale) {
-    notFound()
-  }
-
-  return sale
-}
-
-async function getItemPromoSummary(item: SaleItemWithMedicine): Promise<ItemPromoSummary | null> {
-  const extraUnits = Math.max(item.stock_quantity - item.quantity, 0)
-  if (extraUnits <= 0) {
-    return null
-  }
-
-  if (!item.batch_id) {
-    return {
-      label: `Promo: +${extraUnits} unit${extraUnits === 1 ? '' : 's'}`,
-      extraUnits,
-    }
-  }
-
-  const batch = await prisma.batch.findUnique({
-    where: { id: item.batch_id },
-    include: {
-      promotions: {
-        include: {
-          promotion: true,
-        },
-      },
-    },
-  })
-
-  const activePromotion = batch?.promotions.find((target) => target.promotion?.active)
-    ?.promotion
-
-  if (activePromotion?.type === 'bogo') {
-    const rule = activePromotion.rule ? JSON.parse(activePromotion.rule) : null
-    const buyQuantity = Number(rule?.buyQuantity || 1)
-    const getQuantity = Number(rule?.getQuantity || 1)
-    const promoCode = buyQuantity === 1 && getQuantity === 1 ? 'B1T1' : `BOGO ${buyQuantity}+${getQuantity}`
-
-    return {
-      label: `Promo: ${promoCode} (+${extraUnits} unit${extraUnits === 1 ? '' : 's'})`,
-      extraUnits,
-    }
-  }
-
-  return {
-    label: `Promo: +${extraUnits} unit${extraUnits === 1 ? '' : 's'}`,
-    extraUnits,
-  }
+function pluralUnits(count: number) {
+  return `${count} unit${count === 1 ? '' : 's'}`
 }
 
 export default async function ReceiptPage({
@@ -94,108 +33,132 @@ export default async function ReceiptPage({
   params: { id: string }
   searchParams?: { size?: string; print?: string }
 }) {
-  const sale = await getSale(parseInt(params.id))
-  const saleStatus = (sale as any).status ?? 'COMPLETED'
-  const isVoided = saleStatus === 'VOIDED'
-  const receiptSize = searchParams?.size === 'large' ? 'large' : 'small'
-  const autoPrint = searchParams?.print === '1'
-  const isLargeReceipt = receiptSize === 'large'
-  const formatCurrency = (value: number) =>
-    new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(value)
+  const saleId = Number.parseInt(params.id, 10)
+  if (!Number.isInteger(saleId)) notFound()
 
-  const promoSummaries = await Promise.all(
-    sale.items.map(async (item) => [item.id, await getItemPromoSummary(item as SaleItemWithMedicine)] as const)
-  )
-  const promoSummaryMap = new Map(promoSummaries)
+  const sale = await prisma.sale.findUnique({
+    where: { id: saleId },
+    include: {
+      user: { select: { name: true } },
+      items: { include: { medicine: { select: { medicine_name: true, strength: true } } } },
+    },
+  })
+  if (!sale) notFound()
+
+  const requestedSize = parseSize(searchParams?.size)
+  const size: ReceiptSize = requestedSize ?? parseSize(cookies().get(RECEIPT_SIZE_COOKIE)?.value) ?? 'small'
+  const layout = SIZES[size]
+  const isLarge = size === 'large'
+  const isVoided = sale.status === 'VOIDED'
+  const autoPrint = searchParams?.print === '1'
+
+  // Promo labels for lines that handed over free units (one query for the whole receipt).
+  const promoBatchIds = sale.items
+    .filter((item) => item.batch_id && item.stock_quantity > item.quantity)
+    .map((item) => item.batch_id as number)
+  const promoTargets = promoBatchIds.length
+    ? await prisma.promotionTarget.findMany({
+        where: { batch_id: { in: promoBatchIds }, promotion: { type: 'bogo' } },
+        select: { batch_id: true, promotion: { select: { rule: true, active: true, start_date: true, end_date: true } } },
+      })
+    : []
+  const bogoByBatch = new Map<number, string>()
+  for (const target of promoTargets) {
+    if (bogoByBatch.has(target.batch_id) && !isPromotionActive(target.promotion)) continue
+    const rule = parsePromotionRule(target.promotion.rule)
+    const buy = Number(rule.buyQuantity || 1)
+    const get = Number(rule.getQuantity || 1)
+    bogoByBatch.set(target.batch_id, buy === 1 && get === 1 ? 'B1T1' : `BOGO ${buy}+${get}`)
+  }
+
+  const promoLabel = (item: (typeof sale.items)[number]) => {
+    const extra = item.stock_quantity - item.quantity
+    if (extra <= 0) return null
+    const code = item.batch_id ? bogoByBatch.get(item.batch_id) : null
+    return code ? `Promo: ${code} (+${pluralUnits(extra)})` : `Promo: +${pluralUnits(extra)}`
+  }
+
+  const receiptNo = String(sale.id).padStart(6, '0')
+  const saleDate = new Date(sale.sale_date)
 
   return (
     <div>
       <style>{`
         @media print {
-          body { margin: 0; padding: 0; }
+          @page { size: ${layout.page}; margin: ${layout.pageMargin}; }
           #printable-receipt {
-            width: ${isLargeReceipt ? '190mm' : '80mm'} !important;
-            max-width: ${isLargeReceipt ? '190mm' : '80mm'} !important;
+            width: ${layout.width} !important;
+            max-width: ${layout.width} !important;
             margin: 0 !important;
-            padding: ${isLargeReceipt ? '12mm' : '8mm'} !important;
-            font-family: ${isLargeReceipt ? "'Segoe UI', Arial, sans-serif" : "'Courier New', monospace"} !important;
-            font-size: ${isLargeReceipt ? '11pt' : '10pt'} !important;
-            box-shadow: none !important;
+            padding: ${layout.padding} !important;
+            font-family: ${layout.font} !important;
+            font-size: ${layout.fontSize} !important;
+            border: none !important;
             border-radius: 0 !important;
+            box-shadow: none !important;
           }
-          @page {
-            size: ${isLargeReceipt ? 'A4' : 'auto'};
-            margin: ${isLargeReceipt ? '12mm' : '0'};
-          }
-          .no-print { display: none !important; }
-          table { width: 100%; }
-          th, td { padding: 2pt 0; }
+          #printable-receipt .text-xs, #printable-receipt .text-sm { font-size: inherit !important; }
+          #printable-receipt .text-\\[10px\\] { font-size: 0.85em !important; }
+          #printable-receipt * { color: #000 !important; }
         }
       `}</style>
+      {requestedSize && <ReceiptSizeMemory size={requestedSize} />}
 
-      <div className={`mx-auto p-4 print:p-0 ${isLargeReceipt ? 'max-w-3xl' : 'max-w-xs'}`}>
-        <div className="no-print mb-3 flex flex-wrap gap-2">
-          <PrintButton
-            autoPrint={autoPrint}
-            label={isLargeReceipt ? 'Print Large Copy' : 'Print Small Receipt'}
-          />
-          <Link
-            href={`/receipt/${sale.id}?size=${isLargeReceipt ? 'small' : 'large'}`}
-            className="btn-secondary"
-          >
-            {isLargeReceipt ? 'View small' : 'View large'}
-          </Link>
-          <Link href="/sales" className="btn-secondary">
-            Sales History
-          </Link>
-          <Link href="/pos" className="btn-secondary">
-            New Sale
-          </Link>
+      <div className={`mx-auto p-4 print:p-0 ${isLarge ? 'max-w-3xl' : size === 'mini' ? 'max-w-[240px]' : 'max-w-xs'}`}>
+        <div className="no-print mb-3 space-y-2">
+          <div className="flex flex-wrap gap-2">
+            <PrintButton autoPrint={autoPrint} label={`Print ${layout.label}`} className="btn-primary" />
+            <Link href="/pos" className="btn-secondary">
+              New Sale
+            </Link>
+            <Link href="/sales" className="btn-secondary">
+              Sales History
+            </Link>
+          </div>
+          <div className="flex items-center gap-1 text-xs text-slate-600">
+            <span className="mr-1 font-semibold">Paper:</span>
+            {(Object.keys(SIZES) as ReceiptSize[]).map((key) => (
+              <Link
+                key={key}
+                href={`/receipt/${sale.id}?size=${key}`}
+                replace
+                className={`rounded-md px-2.5 py-1 font-semibold ${
+                  key === size ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                {SIZES[key].label}
+              </Link>
+            ))}
+          </div>
         </div>
 
         <div
           id="printable-receipt"
-          data-print-size={receiptSize}
-          className={`rounded-lg border border-slate-200 bg-white shadow-sm print:rounded-none print:border-none print:shadow-none ${
-            isLargeReceipt ? 'p-8 text-sm' : 'p-5 font-mono text-xs'
-          }`}
+          data-print-size={size}
+          className={`rounded-lg border border-slate-200 bg-white shadow-sm ${isLarge ? 'p-8 text-sm' : 'p-4 font-mono text-xs'}`}
         >
-          <div className={`mb-3 border-b border-dashed pb-2 ${isLargeReceipt ? 'text-left' : 'text-center'}`}>
-            <div className={isLargeReceipt ? 'flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between' : ''}>
+          <div className={`mb-3 border-b border-dashed pb-2 ${isLarge ? 'text-left' : 'text-center'}`}>
+            <div className={isLarge ? 'flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between' : ''}>
               <div>
-                <div className={isLargeReceipt ? 'text-2xl font-bold text-slate-900' : 'text-sm font-bold'}>
-                  GreenCross Pharmacy
-                </div>
-                <div className={isLargeReceipt ? 'mt-1 text-sm font-semibold text-slate-600' : 'hidden'}>
-                  Sales proof copy
-                </div>
+                <div className={isLarge ? 'text-2xl font-bold text-slate-900' : 'text-sm font-bold'}>{STORE_NAME}</div>
+                {isLarge && <div className="mt-1 text-sm font-semibold text-slate-600">Sales proof copy</div>}
               </div>
-              <div className={isLargeReceipt ? 'text-sm text-slate-600 sm:text-right' : ''}>
-                <div>Receipt: {String(sale.id).padStart(6, '0')}</div>
-                <div>
-                  {new Date(sale.sale_date).toLocaleDateString('en-PH')}
-                </div>
-                <div>
-                  {new Date(sale.sale_date).toLocaleTimeString('en-PH')}
-                </div>
+              <div className={isLarge ? 'text-sm text-slate-600 sm:text-right' : ''}>
+                <div>Receipt: {receiptNo}</div>
+                <div>{saleDate.toLocaleDateString('en-PH')}</div>
+                <div>{saleDate.toLocaleTimeString('en-PH')}</div>
               </div>
             </div>
-            {isVoided && (
-              <div className="mt-1 text-xs font-bold text-red-700">VOIDED RECEIPT</div>
-            )}
-            {isVoided && (sale as any).void_reason && (
-              <div className="mt-1 text-[10px] text-red-700">
-                Reason: {(sale as any).void_reason}
-              </div>
-            )}
+            {isVoided && <div className="mt-1 text-xs font-bold text-red-700">VOIDED RECEIPT</div>}
+            {isVoided && sale.void_reason && <div className="mt-1 text-[10px] text-red-700">Reason: {sale.void_reason}</div>}
           </div>
 
           <div className="mb-2 border-b border-dashed pb-2">
-            <table className={`w-full ${isLargeReceipt ? 'text-sm' : 'text-xs'}`}>
-              {isLargeReceipt && (
+            <table className={`w-full ${isLarge ? 'text-sm' : 'text-xs'}`}>
+              {isLarge && (
                 <thead>
                   <tr className="border-b border-slate-200 text-left text-xs uppercase text-slate-500">
-                    <th className="py-2">Medicine</th>
+                    <th className="py-2">Item</th>
                     <th className="py-2 text-right">Qty</th>
                     <th className="py-2 text-right">Price</th>
                     <th className="py-2 text-right">Subtotal</th>
@@ -203,42 +166,39 @@ export default async function ReceiptPage({
                 </thead>
               )}
               <tbody>
-                {sale.items.map((item) => (
-                  <tr key={item.id}>
-                    <td className="py-1">
-                      <div className={`${isLargeReceipt ? '' : 'max-w-[140px] truncate'} font-semibold`}>
-                        {item.medicine.medicine_name}
-                      </div>
-                      <div className="text-slate-600">{item.medicine.strength}</div>
-                      {item.discount_percent > 0 && (
-                        <div className="mt-0.5 text-[10px] text-blue-700">
-                          Line discount: {item.discount_percent}% off from {formatCurrency(item.original_price)}
-                        </div>
-                      )}
-                      {promoSummaryMap.get(item.id) && (
-                        <div className="mt-0.5 text-[10px] text-emerald-700">
-                          {promoSummaryMap.get(item.id)?.label}
-                        </div>
-                      )}
-                    </td>
-                    {isLargeReceipt ? (
-                      <>
-                        <td className="whitespace-nowrap py-1 text-right">{item.quantity}</td>
-                        <td className="whitespace-nowrap py-1 text-right">{formatCurrency(item.price)}</td>
-                        <td className="whitespace-nowrap py-1 text-right font-bold">
-                          {formatCurrency(item.quantity * item.price)}
-                        </td>
-                      </>
-                    ) : (
-                      <td className="whitespace-nowrap py-1 text-right">
-                        <div>
-                          {item.quantity} x {formatCurrency(item.price)}
-                        </div>
-                        <div className="font-bold">{formatCurrency(item.quantity * item.price)}</div>
+                {sale.items.map((item) => {
+                  const promo = promoLabel(item)
+                  return (
+                    <tr key={item.id} className="align-top">
+                      <td className="py-1 pr-2">
+                        <div className="font-semibold">{item.medicine.medicine_name}</div>
+                        {item.medicine.strength && item.medicine.strength !== 'N/A' && (
+                          <div className="text-slate-600">{item.medicine.strength}</div>
+                        )}
+                        {item.discount_percent > 0 && (
+                          <div className="mt-0.5 text-[10px] text-blue-700">
+                            Less {item.discount_percent}% from {formatCurrency(item.original_price)}
+                          </div>
+                        )}
+                        {promo && <div className="mt-0.5 text-[10px] text-emerald-700">{promo}</div>}
                       </td>
-                    )}
-                  </tr>
-                ))}
+                      {isLarge ? (
+                        <>
+                          <td className="whitespace-nowrap py-1 text-right">{item.quantity}</td>
+                          <td className="whitespace-nowrap py-1 text-right">{formatCurrency(item.price)}</td>
+                          <td className="whitespace-nowrap py-1 text-right font-bold">{formatCurrency(item.quantity * item.price)}</td>
+                        </>
+                      ) : (
+                        <td className="whitespace-nowrap py-1 text-right">
+                          <div>
+                            {item.quantity} x {formatCurrency(item.price)}
+                          </div>
+                          <div className="font-bold">{formatCurrency(item.quantity * item.price)}</div>
+                        </td>
+                      )}
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>
@@ -260,23 +220,19 @@ export default async function ReceiptPage({
             </div>
           </div>
 
-          <div className={`space-y-1 text-xs ${isLargeReceipt ? 'text-left' : 'text-center'}`}>
+          <div className={`space-y-1 text-xs ${isLarge ? 'text-left' : 'text-center'}`}>
             {sale.customer_name && (
               <div>
                 <div className="text-slate-600">Customer</div>
                 <div className="font-semibold">{sale.customer_name}</div>
               </div>
             )}
-            {(sale as any).prescription_reference && (
+            {sale.prescription_reference && (
               <div>
                 <div className="text-slate-600">Prescription</div>
-                <div className="font-semibold">{(sale as any).prescription_reference}</div>
-                {(sale as any).prescription_patient && (
-                  <div className="text-[10px] text-slate-600">Patient: {(sale as any).prescription_patient}</div>
-                )}
-                {(sale as any).prescription_doctor && (
-                  <div className="text-[10px] text-slate-600">Doctor: {(sale as any).prescription_doctor}</div>
-                )}
+                <div className="font-semibold">{sale.prescription_reference}</div>
+                {sale.prescription_patient && <div className="text-[10px] text-slate-600">Patient: {sale.prescription_patient}</div>}
+                {sale.prescription_doctor && <div className="text-[10px] text-slate-600">Doctor: {sale.prescription_doctor}</div>}
               </div>
             )}
             <div>
@@ -288,9 +244,9 @@ export default async function ReceiptPage({
               <div className="font-semibold">{sale.user?.name || sale.pharmacist_name}</div>
             </div>
             <hr className="border-dashed" />
-            <div className={`space-y-1 text-slate-500 ${isLargeReceipt ? 'text-center' : ''}`}>
+            <div className={`space-y-1 text-slate-500 ${isLarge ? 'text-center' : ''}`}>
               <div>Thank you for your purchase.</div>
-              <div>Receipt: {String(sale.id).padStart(6, '0')}</div>
+              <div>Receipt: {receiptNo}</div>
             </div>
           </div>
         </div>

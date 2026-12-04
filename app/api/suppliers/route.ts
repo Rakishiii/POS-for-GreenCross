@@ -21,7 +21,7 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
-    const access = requireAdmin(request)
+    const access = await requireAdmin(request)
     if (access.response) return access.response
 
     const data = await request.json()

@@ -10,7 +10,7 @@ export async function PUT(
   { params }: { params: { id: string } }
 ) {
   try {
-    const access = requireMinimumRole(request, 'Pharmacist')
+    const access = await requireMinimumRole(request, 'Pharmacist')
     if (access.response) return access.response
 
     const data = await request.json()
@@ -227,7 +227,7 @@ export async function DELETE(
   { params }: { params: { id: string } }
 ) {
   try {
-    const access = requireMinimumRole(request, 'Pharmacist')
+    const access = await requireMinimumRole(request, 'Pharmacist')
     if (access.response) return access.response
 
     const id = Number(params.id)

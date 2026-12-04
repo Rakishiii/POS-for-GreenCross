@@ -5,19 +5,12 @@ import { requireMinimumRole } from '@/lib/server-auth'
 import { Prisma } from '@prisma/client'
 import { buildPaginationMeta, parsePagination } from '@/lib/pagination'
 import { normalizeProductDetails } from '@/lib/product-types'
+import { parseGenericNames } from '@/lib/format'
+import { buildMedicineWhere } from '@/lib/medicine-query'
 
-function parseGenericNames(value: string | null) {
-  if (!value) return null
-
-  try {
-    const parsed = JSON.parse(value)
-    return Array.isArray(parsed) ? parsed : [value]
-  } catch {
-    return value
-      .split(',')
-      .map((entry) => entry.trim())
-      .filter(Boolean)
-  }
+function withGenericNames<T extends { generic_names: string | null }>(medicine: T) {
+  const names = parseGenericNames(medicine.generic_names)
+  return { ...medicine, generic_names: names.length > 0 ? names : null }
 }
 
 const medicineInclude = {
@@ -55,27 +48,7 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url)
     const paginated = searchParams.has('page') || searchParams.has('limit')
-    const search = searchParams.get('search')?.trim() || ''
-    const productType = searchParams.get('productType')?.trim() || ''
-    const classification = searchParams.get('classification')?.trim() || ''
-    const category = searchParams.get('category')?.trim() || ''
-    const where: Prisma.MedicineWhereInput = {
-      is_active: true,
-      ...(search
-        ? {
-            OR: [
-              { medicine_name: { contains: search } },
-              { generic_name: { contains: search } },
-              { generic_names: { contains: search } },
-              { category: { contains: search } },
-              { product_type: { contains: search } },
-            ],
-          }
-        : {}),
-      ...(productType && productType !== 'All' ? { product_type: productType } : {}),
-      ...(classification && classification !== 'All' ? { classification } : {}),
-      ...(category && category !== 'All' ? { category } : {}),
-    }
+    const where = buildMedicineWhere(searchParams)
 
     if (paginated) {
       const { page, limit } = parsePagination(searchParams)
@@ -98,10 +71,7 @@ export async function GET(request: NextRequest) {
       })
 
       return NextResponse.json({
-        items: medicines.map((medicine) => ({
-          ...medicine,
-          generic_names: parseGenericNames(medicine.generic_names),
-        })),
+        items: medicines.map(withGenericNames),
         pagination,
         categories: categoryRows.map((entry) => entry.category),
       })
@@ -113,12 +83,7 @@ export async function GET(request: NextRequest) {
       orderBy: { medicine_name: 'asc' },
     })
 
-    const parsed = medicines.map(m => ({
-      ...m,
-      generic_names: parseGenericNames(m.generic_names),
-    }))
-
-    return NextResponse.json(parsed)
+    return NextResponse.json(medicines.map(withGenericNames))
   } catch (error) {
     console.error('Error fetching medicines:', error)
     return NextResponse.json({ error: 'Failed to fetch medicines' }, { status: 500 })
@@ -127,7 +92,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const access = requireMinimumRole(request, 'Pharmacist')
+    const access = await requireMinimumRole(request, 'Pharmacist')
     if (access.response) return access.response
 
     const data = await request.json()

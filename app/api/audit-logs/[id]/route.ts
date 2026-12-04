@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma'
+import { syncMedicineFromBatches } from '@/lib/batch-stock'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireManager } from '@/lib/server-auth'
 
@@ -44,46 +45,7 @@ function asDateOrFallback(value: unknown) {
   return Number.isNaN(parsed.getTime()) ? new Date('9999-12-31') : parsed
 }
 
-async function syncMedicineFromBatches(tx: any, medicineId: number) {
-  const activeBatches = await tx.batch.findMany({
-    where: {
-      medicine_id: medicineId,
-      is_active: true,
-    },
-    orderBy: { expiry_date: 'asc' },
-  })
 
-  const nearestBatch = activeBatches[0] ?? null
-  const totalQuantity = activeBatches.reduce(
-    (sum: number, batch: { quantity_remaining: number }) => sum + batch.quantity_remaining,
-    0
-  )
-
-  const medicine = await tx.medicine.findUnique({
-    where: { id: medicineId },
-    select: {
-      expiry_date: true,
-      cost_price: true,
-      wholesaler_price: true,
-      reseller_price: true,
-      selling_price: true,
-    },
-  })
-
-  if (!medicine) return
-
-  await tx.medicine.update({
-    where: { id: medicineId },
-    data: {
-      quantity_in_stock: totalQuantity,
-      expiry_date: nearestBatch?.expiry_date ?? medicine.expiry_date,
-      cost_price: nearestBatch?.cost_price ?? medicine.cost_price,
-      wholesaler_price: nearestBatch?.wholesaler_price ?? medicine.wholesaler_price,
-      reseller_price: nearestBatch?.reseller_price ?? medicine.reseller_price,
-      selling_price: nearestBatch?.selling_price ?? medicine.selling_price,
-    },
-  })
-}
 
 async function rollbackMedicineEdit(tx: any, log: { medicine_id: number | null; changes: string }) {
   const changes = parseChanges(log.changes)
@@ -274,7 +236,7 @@ export async function DELETE(
   { params }: { params: { id: string } }
 ) {
   try {
-    const access = requireManager(request)
+    const access = await requireManager(request)
     if (access.response) return access.response
 
     const { id } = params

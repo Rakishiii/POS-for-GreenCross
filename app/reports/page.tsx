@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { buildActorHeaders } from '@/lib/client-auth'
 import { getStoredUser, type SessionUser } from '@/lib/session'
+import { formatCurrency } from '@/lib/format'
+import { getCurrentMonthKey } from '@/lib/dates'
+import PrintReportLink from '@/app/components/PrintReportLink'
 
 type MonthlyReport = {
   month: string
@@ -25,21 +27,13 @@ type MonthlyReport = {
   }>
 }
 
-function currentMonthKey() {
-  const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
-}
-
-const formatCurrency = (value: number) =>
-  new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(value || 0)
-
 function canViewReports(user: SessionUser | null) {
   return user?.role === 'Manager' || user?.role === 'Admin'
 }
 
 export default function ReportsPage() {
   const router = useRouter()
-  const currentMonth = currentMonthKey()
+  const currentMonth = getCurrentMonthKey()
   const [currentUser, setCurrentUser] = useState<SessionUser | null>(null)
   const [month, setMonth] = useState(currentMonth)
   const [report, setReport] = useState<MonthlyReport | null>(null)
@@ -62,7 +56,6 @@ export default function ReportsPage() {
     try {
       const response = await fetch(`/api/reports/monthly?month=${encodeURIComponent(month)}`, {
         cache: 'no-store',
-        headers: buildActorHeaders(),
       })
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || 'Failed to load report')
@@ -90,7 +83,6 @@ export default function ReportsPage() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...buildActorHeaders(),
         },
         body: JSON.stringify({ month }),
       })
@@ -117,6 +109,8 @@ export default function ReportsPage() {
           <h1 className="text-2xl font-semibold text-slate-900">Monthly Sales Report</h1>
           <p className="mt-1 text-sm text-slate-600">Review revenue, discounts, profit, and medicine movement</p>
         </div>
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-end">
+        <PrintReportLink href={`/print/monthly-report?month=${month}`} label="Print report" />
         <label className="block w-full text-sm font-semibold text-slate-700 sm:w-56">
           Report month
           <input
@@ -127,6 +121,7 @@ export default function ReportsPage() {
             className="input-field mt-1"
           />
         </label>
+        </div>
       </div>
 
       {message && (

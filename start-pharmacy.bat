@@ -34,9 +34,18 @@ if not exist "node_modules\next" (
     if errorlevel 1 goto error
 )
 
-echo Building app... Please wait.
-call npm run build
+call npm run setup:secret
 if errorlevel 1 goto error
+
+REM Rebuild only when the code changed since the last build (saves minutes on startup).
+node scripts\needs-build.mjs
+if errorlevel 1 (
+    echo App is already built. Skipping build.
+) else (
+    echo Building app... Please wait.
+    call npm run build
+    if errorlevel 1 goto error
+)
 
 echo Starting production server...
 echo The server will listen on all network connections at port 3000.

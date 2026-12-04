@@ -2,15 +2,14 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { buildActorHeaders } from '@/lib/client-auth'
-import { getStoredUser } from '@/lib/session'
+import { getStoredUser, type SessionUser } from '@/lib/session'
 import Link from 'next/link'
 
 export default function CreateAccountPage() {
   const router = useRouter()
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
-  const [currentUser, setCurrentUser] = useState<any>(null)
+  const [currentUser, setCurrentUser] = useState<SessionUser | null>(null)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState(false)
   const [formData, setFormData] = useState({
@@ -69,7 +68,6 @@ export default function CreateAccountPage() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...buildActorHeaders(),
         },
         body: JSON.stringify({
           name: formData.name,
@@ -98,123 +96,106 @@ export default function CreateAccountPage() {
       setTimeout(() => {
         router.push('/accounts')
       }, 2000)
-    } catch (err: any) {
-      setError(err.message)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to create account')
     } finally {
       setSubmitting(false)
     }
   }
 
-  if (loading) {
-    return (
-      <div className="flex justify-center items-center min-h-screen">
-        <p className="text-gray-600">Loading...</p>
-      </div>
-    )
-  }
-
-  if (!currentUser || currentUser.role !== 'Admin') {
-    return null
-  }
+  if (!currentUser || currentUser.role !== 'Admin') return null
+  if (loading) return <div className="py-8 text-center text-sm text-slate-500">Loading...</div>
 
   return (
-    <div className="max-w-md mx-auto p-6 bg-white rounded-lg">
-      <h1 className="text-3xl font-bold mb-6 text-gray-800">Create New Account</h1>
+    <div className="mx-auto max-w-md">
+      <div className="mb-4">
+        <Link href="/accounts" className="text-sm font-semibold text-emerald-700 hover:text-emerald-800">
+          &larr; Back to Accounts
+        </Link>
+        <h1 className="mt-2 text-2xl font-semibold text-slate-900">Create Account</h1>
+        <p className="mt-1 text-sm text-slate-600">Add a staff login and choose what they can access</p>
+      </div>
 
       {error && (
-        <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-4">
-          {error}
-        </div>
+        <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">{error}</div>
       )}
 
       {success && (
-        <div className="bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded mb-4">
-          Account created successfully! Redirecting...
+        <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
+          Account created. Returning to Accounts...
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div>
-          <label className="block text-gray-700 font-semibold mb-2">Name</label>
+      <form onSubmit={handleSubmit} className="card space-y-4 p-4 sm:p-5">
+        <label className="block text-sm font-semibold text-slate-700">
+          Name
           <input
             type="text"
             name="name"
             value={formData.name}
             onChange={handleChange}
-            className="w-full px-4 py-2 border border-gray-300 rounded"
+            className="input-field mt-1"
             placeholder="Employee name"
             disabled={submitting}
+            autoComplete="off"
           />
-        </div>
+        </label>
 
-        <div>
-          <label className="block text-gray-700 font-semibold mb-2">Email</label>
+        <label className="block text-sm font-semibold text-slate-700">
+          Email
           <input
             type="email"
             name="email"
             value={formData.email}
             onChange={handleChange}
-            className="w-full px-4 py-2 border border-gray-300 rounded"
+            className="input-field mt-1"
             placeholder="user@example.com"
             disabled={submitting}
+            autoComplete="off"
           />
-        </div>
+        </label>
 
-        <div>
-          <label className="block text-gray-700 font-semibold mb-2">Role</label>
-          <select
-            name="role"
-            value={formData.role}
-            onChange={handleChange}
-            className="w-full px-4 py-2 border border-gray-300 rounded"
-            disabled={submitting}
-          >
-            <option value="Cashier">Cashier</option>
-            <option value="Pharmacist">Pharmacist</option>
-            <option value="Manager">Manager</option>
-            <option value="Admin">Admin</option>
+        <label className="block text-sm font-semibold text-slate-700">
+          Role
+          <select name="role" value={formData.role} onChange={handleChange} className="input-field mt-1" disabled={submitting}>
+            <option value="Cashier">Cashier: sales only</option>
+            <option value="Pharmacist">Pharmacist: sales and products</option>
+            <option value="Manager">Manager: adds reports, voids, shift close</option>
+            <option value="Admin">Admin: full access</option>
           </select>
-        </div>
+        </label>
 
-        <div>
-          <label className="block text-gray-700 font-semibold mb-2">Password</label>
+        <label className="block text-sm font-semibold text-slate-700">
+          Password
           <input
             type="password"
             name="password"
             value={formData.password}
             onChange={handleChange}
-            className="w-full px-4 py-2 border border-gray-300 rounded"
+            className="input-field mt-1"
             placeholder="Minimum 6 characters"
             disabled={submitting}
+            autoComplete="new-password"
           />
-        </div>
+        </label>
 
-        <div>
-          <label className="block text-gray-700 font-semibold mb-2">Confirm Password</label>
+        <label className="block text-sm font-semibold text-slate-700">
+          Confirm password
           <input
             type="password"
             name="confirmPassword"
             value={formData.confirmPassword}
             onChange={handleChange}
-            className="w-full px-4 py-2 border border-gray-300 rounded"
-            placeholder="Confirm password"
+            className="input-field mt-1"
+            placeholder="Type the password again"
             disabled={submitting}
+            autoComplete="new-password"
           />
-        </div>
+        </label>
 
-        <button
-          type="submit"
-          disabled={submitting}
-          className="w-full bg-green-600 hover:bg-green-700 disabled:bg-gray-400 text-white font-semibold py-2 px-4 rounded"
-        >
+        <button type="submit" disabled={submitting} className="btn-primary w-full disabled:opacity-60">
           {submitting ? 'Creating...' : 'Create Account'}
         </button>
-
-        <div className="text-center">
-          <Link href="/accounts" className="text-blue-600 hover:underline">
-            Back to Accounts
-          </Link>
-        </div>
       </form>
     </div>
   )

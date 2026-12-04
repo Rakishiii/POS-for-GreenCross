@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma'
+import { parseDateOnlyEndOfDay, startOfToday } from '@/lib/dates'
 import { NextRequest, NextResponse } from 'next/server'
 import { parsePromotionRule, serializePromotionRule, isPromotionActive } from '@/lib/promotions'
 import { requireAdmin } from '@/lib/server-auth'
@@ -9,33 +10,6 @@ function parsePromotionIdList(value: unknown) {
   return value
     .map((item) => Number(item))
     .filter((item) => Number.isInteger(item))
-}
-
-function parseDateOnlyEndOfDay(value: unknown) {
-  if (typeof value !== 'string') return null
-
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
-  if (!match) return null
-
-  const year = Number(match[1])
-  const month = Number(match[2])
-  const day = Number(match[3])
-  const date = new Date(year, month - 1, day, 23, 59, 59, 999)
-
-  if (
-    date.getFullYear() !== year ||
-    date.getMonth() !== month - 1 ||
-    date.getDate() !== day
-  ) {
-    return null
-  }
-
-  return date
-}
-
-function startOfToday() {
-  const now = new Date()
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate())
 }
 
 export async function GET(request: NextRequest) {
@@ -84,7 +58,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const access = requireAdmin(request)
+    const access = await requireAdmin(request)
     if (access.response) return access.response
 
     const data = await request.json()

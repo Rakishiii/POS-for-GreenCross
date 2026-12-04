@@ -3,6 +3,7 @@ import { verifyPassword } from '@/lib/auth'
 import { NextRequest, NextResponse } from 'next/server'
 import { checkRateLimit } from '@/lib/rateLimiter'
 import { isValidEmail, isValidPassword, sanitizeString } from '@/lib/validation'
+import { attachSessionCookie } from '@/lib/session-cookie'
 
 export async function POST(request: NextRequest) {
   try {
@@ -73,7 +74,7 @@ export async function POST(request: NextRequest) {
       data: { failed_login_attempts: 0, locked_until: null },
     })
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       user: {
         id: user.id,
         email: user.email,
@@ -81,6 +82,7 @@ export async function POST(request: NextRequest) {
         role: user.role,
       },
     })
+    return attachSessionCookie(response, user)
   } catch (error) {
     console.error('Login error:', error)
     return NextResponse.json({ error: 'Failed to log in' }, { status: 500 })

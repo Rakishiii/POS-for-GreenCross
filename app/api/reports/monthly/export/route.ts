@@ -13,7 +13,7 @@ export const revalidate = 0
 export const runtime = 'nodejs'
 
 export async function POST(request: NextRequest) {
-  const access = requireAdmin(request)
+  const access = await requireAdmin(request)
   if (access.response) return access.response
 
   try {

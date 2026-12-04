@@ -1,8 +1,9 @@
 ﻿'use client'
 
+import { formatCurrency, formatDate } from '@/lib/format'
+import PrintButton from '@/app/components/PrintButton'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { buildActorHeaders } from '@/lib/client-auth'
 import { getStoredUser } from '@/lib/session'
 import BatchEditModal from '@/app/components/BatchEditModal'
 import { getPriceByMode, usePriceMode } from '@/lib/pricing'
@@ -51,18 +52,6 @@ type Supplier = {
   notes: string | null
   medicines: SupplierMedicine[]
   batches: SupplierBatch[]
-}
-
-function formatDate(value: string) {
-  return new Date(value).toLocaleDateString('en-PH', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  })
-}
-
-function formatCurrency(value: number) {
-  return new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(value)
 }
 
 function getGenericDisplay(medicine: SupplierMedicine) {
@@ -170,7 +159,6 @@ export default function SuppliersPage() {
     try {
       const res = await fetch(`/api/batches/${deletingBatch.id}`, {
         method: 'DELETE',
-        headers: buildActorHeaders(),
       })
 
       if (!res.ok) {
@@ -194,7 +182,6 @@ export default function SuppliersPage() {
     try {
       const res = await fetch(`/api/suppliers/${deletingSupplier.id}`, {
         method: 'DELETE',
-        headers: buildActorHeaders(),
       })
 
       if (!res.ok) {
@@ -225,6 +212,7 @@ export default function SuppliersPage() {
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold text-slate-900">Suppliers</h1>
           <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600">See products each supplier has delivered, based on received batches.</p>
+          <PrintButton label="Print suppliers" className="btn-secondary mt-2" />
         </div>
         <div className="w-full sm:w-80">
           <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">Search</label>

@@ -39,7 +39,7 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
-    const access = requireMinimumRole(request, 'Pharmacist')
+    const access = await requireMinimumRole(request, 'Pharmacist')
     if (access.response) return access.response
 
     const data = await request.json()

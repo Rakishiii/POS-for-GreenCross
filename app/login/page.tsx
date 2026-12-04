@@ -2,7 +2,7 @@
 
 import { type FormEvent, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { consumeLogoutMessage, getStoredUser, setStoredUser } from '@/lib/session'
+import { consumeLogoutMessage, setStoredUser } from '@/lib/session'
 import ErrorModal from '@/app/components/ErrorModal'
 
 export default function LoginPage() {
@@ -14,18 +14,14 @@ export default function LoginPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null)
 
+  // Redirecting an already logged-in user is handled by AppShell after it confirms the server session.
   useEffect(() => {
-    const storedUser = getStoredUser()
     const logoutMessage = consumeLogoutMessage()
     if (logoutMessage) {
       setNoticeMessage(logoutMessage)
     }
-
     setSessionChecked(true)
-    if (storedUser) {
-      router.replace('/dashboard')
-    }
-  }, [router])
+  }, [])
 
   if (!sessionChecked) {
     return (
@@ -55,10 +51,8 @@ export default function LoginPage() {
       }
 
       setStoredUser(data.user)
-      // Manually trigger storage event to notify AppShell listeners
+      // Notify AppShell, which then opens the dashboard.
       window.dispatchEvent(new Event('storage'))
-      // Wait a tiny bit to ensure event propagates before redirecting
-      await new Promise(resolve => setTimeout(resolve, 50))
       router.replace('/dashboard')
     } catch {
       setErrorMessage('Failed to log in')
