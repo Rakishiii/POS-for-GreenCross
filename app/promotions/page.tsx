@@ -294,7 +294,7 @@ export default function PromotionsPage() {
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="flex flex-col gap-2">
-          <h1 className="text-2xl font-semibold text-slate-900">Promotions</h1>
+          <h1>Promotions</h1>
           <p className="text-sm text-slate-600">
             Create batch-specific promotions for near-expiry stock. Non-targeted batches stay unchanged.
           </p>

@@ -7,7 +7,7 @@ import ConfirmModal from '@/app/components/ConfirmModal'
 export default function DeleteButton({
   id,
   medicineName,
-  className = 'btn-danger px-2 py-1 text-xs',
+  className = 'rounded px-2 py-1 text-sm font-bold text-red-700 hover:bg-red-50',
   onDelete,
 }: {
   id: number

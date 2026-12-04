@@ -242,8 +242,8 @@ export default function StockAdjustmentsPage() {
     <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900">Stock Adjustment</h1>
-          <p className="mt-1 text-sm text-slate-600">Correct counted stock for existing supplier batches</p>
+          <h1>Stock adjustment</h1>
+          <p className="mt-1 text-slate-600">Correct a batch when the shelf count differs from the system, or remove damaged or expired stock.</p>
         </div>
         <PrintReportLink href="/print/stock-adjustments" label="Print adjustments" />
       </div>
@@ -255,10 +255,10 @@ export default function StockAdjustmentsPage() {
       {message && (
         <div
           className={`rounded-lg border px-4 py-3 text-sm font-medium ${
-            messageTone === 'success'
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-              : 'border-red-200 bg-red-50 text-red-700'
-          }`}
+ messageTone === 'success'
+ ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+ : 'border-red-200 bg-red-50 text-red-700'
+ }`}
         >
           {message}
         </div>
@@ -383,19 +383,19 @@ export default function StockAdjustmentsPage() {
             <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
               <div className="grid gap-3 sm:grid-cols-3">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Batch Count</p>
+                  <p className="text-xs font-semibold text-slate-500">Batch Count</p>
                   <p className="mt-1 font-semibold text-slate-900">
                     {selectedBatch ? `${selectedBatch.quantity_remaining} -> ${previewNewBatchQuantity ?? '-'}` : '-'}
                   </p>
                 </div>
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Medicine Stock</p>
+                  <p className="text-xs font-semibold text-slate-500">Medicine Stock</p>
                   <p className="mt-1 font-semibold text-slate-900">
                     {selectedMedicine ? `${selectedMedicine.quantity_in_stock} -> ${previewMedicineStock ?? '-'}` : '-'}
                   </p>
                 </div>
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Received Limit</p>
+                  <p className="text-xs font-semibold text-slate-500">Received Limit</p>
                   <p className="mt-1 font-semibold text-slate-900">{selectedBatch?.quantity_received ?? '-'}</p>
                 </div>
               </div>
@@ -439,10 +439,10 @@ export default function StockAdjustmentsPage() {
                         </div>
                         <span
                           className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
-                            adjustment.quantity_change > 0
-                              ? 'bg-emerald-100 text-emerald-700'
-                              : 'bg-red-100 text-red-700'
-                          }`}
+ adjustment.quantity_change > 0
+ ? 'bg-emerald-100 text-emerald-700'
+ : 'bg-red-100 text-red-700'
+ }`}
                         >
                           {formatDelta(adjustment.quantity_change)}
                         </span>

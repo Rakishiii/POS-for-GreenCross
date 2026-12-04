@@ -37,7 +37,7 @@ export default function SignupPage() {
   if (!sessionChecked) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[radial-gradient(circle_at_top,_rgba(16,185,129,0.18),_transparent_38%),linear-gradient(180deg,_#f8fffb_0%,_#edfdf4_100%)] px-4 py-10">
-        <div className="rounded-2xl border border-emerald-100 bg-white px-5 py-4 text-sm font-medium text-emerald-900 shadow-sm">
+        <div className="border border-emerald-100 bg-white px-5 py-4 text-sm font-medium text-emerald-900 shadow-sm">
           Loading...
         </div>
       </div>
@@ -73,11 +73,11 @@ export default function SignupPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-[radial-gradient(circle_at_top,_rgba(16,185,129,0.18),_transparent_38%),linear-gradient(180deg,_#f8fffb_0%,_#edfdf4_100%)] px-4 py-10">
-      <div className="w-full max-w-md rounded-3xl border border-emerald-100 bg-white/95 p-6 shadow-[0_18px_60px_rgba(15,23,42,0.12)] backdrop-blur">
-        <p className="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-700">
+      <div className="w-full max-w-md border border-emerald-100 bg-white/95 p-6 shadow-[0_18px_60px_rgba(15,23,42,0.12)]">
+        <p className="text-xs font-semibold text-emerald-700">
           GreenCross Pharmacy POS
         </p>
-        <h1 className="mt-2 text-3xl font-semibold text-slate-900">Create Account</h1>
+        <h1 className="mt-2">Create Account</h1>
         <p className="mt-1 text-sm text-slate-600">Add a staff login with name, email, and password.</p>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">

@@ -207,8 +207,7 @@ export default function AccountsPage() {
     <div>
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900">Accounts</h1>
-          <p className="mt-1 text-sm text-slate-600">Staff logins, their access level, and password resets</p>
+          <h1>Accounts</h1>
         </div>
         <div className="flex gap-2">
           <PrintButton label="Print" />
@@ -233,7 +232,7 @@ export default function AccountsPage() {
         <div className="card overflow-hidden">
           <div className="hidden overflow-x-auto md:block">
             <table className="w-full divide-y divide-slate-200 text-sm">
-              <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
+              <thead className="bg-slate-50 text-left text-xs font-semibold text-slate-600">
                 <tr>
                   <th className="px-4 py-2">Name</th>
                   <th className="px-4 py-2">Email</th>

@@ -279,8 +279,7 @@ export default function SalesPage() {
     <div>
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900">Sales History</h1>
-          <p className="mt-1 text-sm text-slate-600">View and manage transactions</p>
+          <h1>Sales history</h1>
         </div>
         <PrintReportLink href={`/print/sales?${printParams}`} label="Print sales report" />
       </div>
@@ -299,10 +298,10 @@ export default function SalesPage() {
               type="button"
               onClick={() => selectPreset(value)}
               className={`rounded-md px-3 py-1.5 text-sm font-semibold transition ${
-                preset === value
-                  ? 'bg-emerald-600 text-white'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-              }`}
+ preset === value
+ ? 'bg-emerald-600 text-white'
+ : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+ }`}
             >
               {label}
             </button>
@@ -343,33 +342,12 @@ export default function SalesPage() {
           </div>
         )}
 
-        <p className="mt-3 text-xs text-slate-500">
-          {pagination.total} sale{pagination.total !== 1 ? 's' : ''} in this view
+        <p className="mt-3 text-sm text-slate-500">
+          {pagination.total} sale{pagination.total !== 1 ? 's' : ''} in this view.{' '}
+          {refreshing ? 'Updating...' : `Updates every ${SALES_AUTO_REFRESH_MS / 1000} seconds, last at ${formatRefreshTime(lastUpdatedAt)}.`}
+          {!canManage && ' Only a Manager or Admin can edit or void sales.'}
         </p>
       </div>
-
-      {!canManage ? (
-        <div className="card mb-4 border-emerald-200/80 bg-gradient-to-r from-white to-emerald-50/80 p-3.5 sm:p-4">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-emerald-700">
-            Read Only
-          </p>
-          <p className="mt-1 text-sm font-medium text-slate-700">
-            Sign in as Manager or Admin to edit or void sales.
-          </p>
-        </div>
-      ) : (
-        <div className="card mb-4 flex flex-col gap-2 border-emerald-200 bg-emerald-50/60 p-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-sm font-semibold text-emerald-900">Manager/Admin mode enabled</p>
-            <p className="mt-0.5 text-xs text-emerald-800">
-              Auto-refreshes every {SALES_AUTO_REFRESH_MS / 1000} seconds while this tab is open.
-            </p>
-          </div>
-          <p className="text-xs font-medium text-emerald-800">
-            {refreshing ? 'Refreshing...' : `Last updated ${formatRefreshTime(lastUpdatedAt)}`}
-          </p>
-        </div>
-      )}
 
       {sales.length === 0 ? (
         <div className="card p-8 text-center text-sm text-slate-500">No sales yet.</div>
@@ -551,10 +529,10 @@ export default function SalesPage() {
                   }
             }
           />
-          <div className="relative z-10 w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+          <div className="relative z-10 w-full max-w-md border border-slate-200 bg-white p-6">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-red-700">Void Sale</p>
+                <p className="text-xs font-semibold text-red-700">Void Sale</p>
                 <h3 className="mt-1 text-lg font-semibold text-slate-900">
                   Void {formatCurrency(voidingSale.finalAmount)} sale?
                 </h3>
@@ -606,7 +584,7 @@ export default function SalesPage() {
               >
                 Keep sale
               </button>
-              <button onClick={confirmVoidSale} disabled={voidLoading} className="btn-danger">
+              <button onClick={confirmVoidSale} disabled={voidLoading} className="btn-danger-solid">
                 {voidLoading ? 'Voiding...' : 'Void sale'}
               </button>
             </div>

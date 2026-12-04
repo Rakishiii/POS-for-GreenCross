@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
-import { DesktopSidebarLinks, MobileTopLinks } from './SidebarLinks'
+import { NavLinks } from './SidebarLinks'
 import { usePriceMode, type PriceMode } from '@/lib/pricing'
 import { roleAtLeast } from '@/lib/roles'
 import {
@@ -33,7 +33,7 @@ function PriceModeSelector({ id, className = '' }: { id: string; className?: str
       name="price_mode"
       value={mode}
       onChange={(e) => setMode(e.target.value as PriceMode)}
-      className={`select-price-mode mt-1 ${className}`}
+      className={`select-price-mode ${className}`}
     >
       <option value="srp">SRP</option>
       <option value="reseller">Reseller</option>
@@ -157,10 +157,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   if (currentUser === undefined) {
     return (
-      <div className="flex min-h-screen items-center justify-center px-4">
-        <div className="rounded-2xl border border-emerald-100 bg-white px-5 py-4 text-sm font-medium text-emerald-900 shadow-sm">
-          Loading session...
-        </div>
+      <div className="flex min-h-screen items-center justify-center px-4 text-sm text-slate-600" role="status">
+        Checking your login...
       </div>
     )
   }
@@ -169,75 +167,108 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     return <>{children}</>
   }
 
-  const signedInLabel = currentUser ? `${currentUser.name} · ${currentUser.role}` : 'Loading...'
-
   return (
     <div className="min-h-screen md:flex">
-      <aside className="no-print hidden w-64 border-r border-emerald-700/60 bg-gradient-to-b from-emerald-800 via-emerald-700 to-green-700 p-4 text-white md:sticky md:top-0 md:flex md:h-[100dvh] md:flex-col md:overflow-hidden">
-        <Link href="/dashboard" className="flex shrink-0 items-center justify-center px-2 py-1">
-          <img
-            src="/icons/greencross-pill-logo-sm.png"
-            alt="Green Cross Drug Store"
-            width={220}
-            height={86}
-            className="block h-auto max-h-16 w-full max-w-[220px] object-contain xl:max-h-20"
-          />
-        </Link>
-
-        <div className="mt-4 min-h-0 flex-1 overflow-y-auto pr-1">
-          <DesktopSidebarLinks role={currentUser?.role} />
-          {canChangePriceMode && (
-            <div className="mt-3">
-              <label htmlFor="desktop-price-mode" className="mb-1 block text-xs font-semibold uppercase tracking-wide text-emerald-200">Price mode</label>
-              <PriceModeSelector id="desktop-price-mode" />
-            </div>
-          )}
-        </div>
-
-        <div className="mt-3 shrink-0 rounded-xl border border-emerald-400/30 bg-emerald-950/20 p-3">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-emerald-100/70">Signed in as</p>
-          <p className="mt-1 text-sm font-semibold text-white">{signedInLabel}</p>
-          <button onClick={logout} className="btn-danger mt-3 w-full justify-center">
-            Logout
-          </button>
-        </div>
+      <aside className="no-print hidden w-60 shrink-0 bg-ink text-white md:sticky md:top-0 md:flex md:h-[100dvh] md:flex-col">
+        <SidebarBody user={currentUser} canChangePriceMode={canChangePriceMode} onLogout={logout} />
       </aside>
 
       <div className="min-w-0 flex-1">
-        <header className="no-print border-b border-emerald-100 bg-white px-4 py-3 md:hidden">
-          <Link href="/dashboard" className="block w-44 max-w-[65vw]">
-            <img
-              src="/icons/greencross-pill-logo-sm.png"
-              alt="Green Cross Drug Store"
-              width={176}
-              height={69}
-              className="block h-auto w-full max-w-[176px] object-contain"
-            />
-          </Link>
-          <MobileTopLinks role={currentUser?.role} />
-        </header>
-
-        <main className="mx-auto w-full max-w-7xl px-3 py-4 sm:px-4 sm:py-5 md:px-5">
-          <div className="no-print mb-4 rounded-xl border border-emerald-100 bg-white px-4 py-3 shadow-sm md:hidden">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-emerald-700">Signed in as</p>
-                <p className="text-sm font-semibold text-slate-900">{signedInLabel}</p>
-              </div>
-              <button onClick={logout} className="btn-danger">
-                Logout
-              </button>
-            </div>
-            {canChangePriceMode && (
-              <div className="mt-3 border-t border-emerald-100 pt-3">
-                <label htmlFor="mobile-price-mode" className="mb-1 block text-xs font-semibold uppercase tracking-wide text-emerald-700">Price mode</label>
-                <PriceModeSelector id="mobile-price-mode" className="border-emerald-300 bg-white text-emerald-900" />
-              </div>
-            )}
-          </div>
-          {children}
-        </main>
+        <MobileHeader user={currentUser} canChangePriceMode={canChangePriceMode} onLogout={logout} />
+        <main className="mx-auto w-full max-w-7xl px-3 py-4 sm:px-5 sm:py-6">{children}</main>
       </div>
     </div>
+  )
+}
+
+type ShellProps = { user: SessionUser | null; canChangePriceMode: boolean; onLogout: () => void; onNavigate?: () => void }
+
+function SidebarBody({ user, canChangePriceMode, onLogout, onNavigate }: ShellProps) {
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <Link href="/dashboard" onClick={onNavigate} className="block shrink-0 px-5 pb-4 pt-5">
+        <img
+          src="/icons/greencross-pill-logo-sm.png"
+          alt="Green Cross Drug Store, go to dashboard"
+          width={190}
+          height={76}
+          className="h-auto w-[170px]"
+        />
+      </Link>
+
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
+        <NavLinks role={user?.role} onNavigate={onNavigate} />
+      </div>
+
+      <div className="shrink-0 space-y-3 border-t border-white/10 px-5 py-4">
+        {canChangePriceMode && (
+          <label className="block text-xs font-bold text-brand-200/80">
+            Prices shown
+            <PriceModeSelector id={onNavigate ? 'mobile-price-mode' : 'desktop-price-mode'} className="mt-1" />
+          </label>
+        )}
+        <div className="flex items-end justify-between gap-3">
+          <div className="min-w-0">
+            <p className="truncate text-sm font-bold">{user?.name}</p>
+            <p className="text-xs text-brand-100/70">{user?.role}</p>
+          </div>
+          <button onClick={onLogout} className="shrink-0 rounded px-2 py-1 text-sm font-bold text-brand-100 underline-offset-4 hover:bg-white/10 hover:text-white hover:underline">
+            Log out
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function MobileHeader(props: ShellProps) {
+  const [open, setOpen] = useState(false)
+  const pathname = usePathname()
+
+  // Close the menu after navigating, and let Escape close it.
+  useEffect(() => setOpen(false), [pathname])
+  useEffect(() => {
+    if (!open) return
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && setOpen(false)
+    document.addEventListener('keydown', onKey)
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.body.style.overflow = ''
+    }
+  }, [open])
+
+  return (
+    <>
+      <header className="no-print sticky top-0 z-30 flex h-14 items-center justify-between gap-3 bg-ink px-3 text-white md:hidden">
+        <Link href="/dashboard" className="shrink-0">
+          <img src="/icons/greencross-pill-logo-sm.png" alt="Green Cross Drug Store, go to dashboard" width={100} height={40} className="h-9 w-auto" />
+        </Link>
+        <button
+          onClick={() => setOpen(true)}
+          aria-expanded={open}
+          aria-controls="mobile-menu"
+          className="shrink-0 rounded-md border border-white/25 px-3 py-1.5 text-sm font-bold hover:bg-white/10"
+        >
+          Menu
+        </button>
+      </header>
+
+      {open && (
+        <div className="no-print fixed inset-0 z-40 md:hidden" id="mobile-menu" role="dialog" aria-modal="true" aria-label="Menu">
+          <button className="absolute inset-0 bg-black/40" aria-label="Close menu" onClick={() => setOpen(false)} />
+          <div className="absolute inset-y-0 right-0 flex w-[min(20rem,88vw)] flex-col bg-ink text-white">
+            <div className="flex justify-end px-3 pt-3">
+              <button onClick={() => setOpen(false)} className="rounded-md px-3 py-1.5 text-sm font-bold hover:bg-white/10">
+                Close
+              </button>
+            </div>
+            <div className="min-h-0 flex-1">
+              <SidebarBody {...props} onNavigate={() => setOpen(false)} />
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   )
 }

@@ -1,159 +1,121 @@
+@import '@fontsource-variable/atkinson-hyperlegible-next/wght.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
   :root {
-    --surface: #ffffff;
-    --surface-muted: #f7faf8;
-    --border-soft: #d9e4de;
-    --text-primary: #0f172a;
-    --text-muted: #475569;
-    --brand: #0f766e;
-    --brand-strong: #0f5f57;
-    --sage-100: #e6f6ea;
-    --sage-300: #9ae6b4;
-    --sage-600: #2f855a;
-    --sage-800: #166534;
-    --font-jakarta: "Segoe UI", Arial, sans-serif;
-    --font-space: "Segoe UI", Arial, sans-serif;
+    --ink: #0e3b2a;
+    --page: #f2f5f3;
+    --line: #dce3df;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
   }
 
   body {
-    @apply min-h-screen text-slate-900 antialiased;
-    font-family: var(--font-jakarta), sans-serif;
-    background:
-      radial-gradient(circle at 100% 0%, rgba(16, 185, 129, 0.24) 0%, rgba(16, 185, 129, 0) 36%),
-      radial-gradient(circle at 0% 100%, rgba(74, 222, 128, 0.18) 0%, rgba(74, 222, 128, 0) 32%),
-      repeating-linear-gradient(
-        115deg,
-        rgba(15, 23, 42, 0.015) 0,
-        rgba(15, 23, 42, 0.015) 1px,
-        transparent 1px,
-        transparent 14px
-      ),
-      linear-gradient(180deg, #f9fcfa 0%, #eef5f2 100%);
+    @apply min-h-screen font-sans text-slate-900 antialiased;
+    background: var(--page);
+    /* Prices and quantities line up in columns */
+    font-variant-numeric: tabular-nums;
   }
 
   * {
     @apply border-slate-200;
   }
 
-  h1,
-  h2,
-  h3 {
-    font-family: var(--font-space), sans-serif;
-    letter-spacing: 0;
+  h1 {
+    @apply text-[1.6rem] font-bold leading-tight text-slate-900;
+  }
+
+  h2 {
+    @apply font-bold text-slate-900;
+  }
+
+  :focus-visible {
+    outline: 2px solid #167a3e;
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+    }
   }
 }
 
 @layer components {
+  /* Containers: a hairline border, no floating shadows. */
   .card {
-    @apply rounded-xl border border-slate-200/80 bg-white shadow-sm;
+    @apply rounded-lg border border-slate-200 bg-white;
   }
 
-  .btn-primary {
-    @apply inline-flex items-center justify-center rounded-lg bg-gradient-to-r from-emerald-600 to-green-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:from-emerald-700 hover:to-green-700;
+  .btn-primary,
+  .btn-success,
+  .btn-secondary,
+  .btn-danger {
+    @apply inline-flex min-h-[2.5rem] items-center justify-center gap-1.5 rounded-md px-4 py-2 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50;
   }
 
+  .btn-primary,
   .btn-success {
-    @apply inline-flex items-center justify-center rounded-lg bg-gradient-to-r from-green-700 to-emerald-700 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:from-green-800 hover:to-emerald-800;
+    @apply bg-brand-600 text-white hover:bg-brand-700 active:bg-brand-800;
   }
 
   .btn-secondary {
-    @apply inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50;
+    @apply border border-slate-300 bg-white text-slate-800 hover:border-slate-400 hover:bg-slate-50;
   }
 
+  /* Destructive actions in lists stay quiet; the confirm step uses the solid version. */
   .btn-danger {
-    @apply inline-flex items-center justify-center rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-red-700;
+    @apply border border-red-300 bg-white text-red-700 hover:border-red-400 hover:bg-red-50;
+  }
+
+  .btn-danger-solid {
+    @apply inline-flex min-h-[2.5rem] items-center justify-center gap-1.5 rounded-md bg-red-700 px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .input-field {
-    @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30;
+    @apply w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-[0.95rem] text-slate-900 placeholder:text-slate-400 hover:border-slate-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/25;
+  }
+
+  select.input-field,
+  select {
+    accent-color: #167a3e;
   }
 
   .select-price-mode {
-    @apply block w-full rounded-lg border border-emerald-300 bg-emerald-900/30 px-3 py-2 text-sm font-semibold text-emerald-50;
+    @apply block w-full rounded-md border border-white/25 bg-white/10 px-3 py-2 text-sm font-bold text-white hover:bg-white/15 focus:outline-none focus:ring-2 focus:ring-white/40;
     appearance: none;
     background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
     background-position: calc(100% - 1rem) 50%, calc(100% - 0.75rem) 50%;
-    background-size: 0.45em 0.45em, 0.45em 0.45em;
+    background-size: 0.4em 0.4em, 0.4em 0.4em;
     background-repeat: no-repeat;
     padding-right: 2.25rem;
   }
 
-  /* Sage-green accents for dropdowns and form controls */
-  select,
-  .input-field,
-  .select-price-mode {
-    accent-color: var(--sage-300);
-    transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
-  }
-
-  select:hover,
-  .select-price-mode:hover {
-    background-color: var(--sage-100);
-    color: var(--sage-800);
-    border-color: var(--sage-600);
-  }
-
-  select:focus,
-  .select-price-mode:focus {
-    outline: none;
-    background-color: #d1f3dc;
-    border-color: var(--sage-800);
-    box-shadow: 0 0 0 4px rgba(22, 101, 52, 0.12);
-    color: var(--sage-800);
-  }
-
-  option {
-    background-color: #ffffff;
-    color: var(--text-primary);
-  }
-
-  option:checked {
-    background-color: var(--sage-100);
-    color: var(--sage-800);
+  .select-price-mode option {
+    color: #18221d;
+    background: #fff;
   }
 
   .badge-status {
-    @apply inline-flex items-center rounded-md px-2 py-0.5 text-xs font-semibold;
+    @apply inline-flex items-center whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-bold;
   }
 
+  /* Dashboard figures: plain blocks; the number carries the weight. */
   .dash-stat-card {
-    @apply card relative overflow-hidden p-4;
+    @apply card p-4;
   }
 
-  .dash-stat-card::after {
-    content: '';
-    position: absolute;
-    right: -28px;
-    top: -28px;
-    width: 96px;
-    height: 96px;
-    border-radius: 9999px;
-    opacity: 0.2;
-    pointer-events: none;
-  }
-
-  .dash-stat-card[data-tone='emerald']::after {
-    background: #10b981;
-  }
-
-  .dash-stat-card[data-tone='teal']::after {
-    background: #14b8a6;
-  }
-
-  .dash-stat-card[data-tone='sky']::after {
-    background: #22c55e;
-  }
-
-  .dash-stat-card[data-tone='amber']::after {
-    background: #f59e0b;
-  }
-
-  .dash-stat-card[data-tone='cyan']::after {
-    background: #34d399;
+  /* Table header row used across screens */
+  .table-head {
+    @apply bg-slate-50 text-left text-xs font-bold text-slate-600;
   }
 }
 
@@ -223,11 +185,6 @@
   .card,
   .dash-stat-card {
     background: #fff !important;
-    box-shadow: none !important;
-  }
-
-  .dash-stat-card::after {
-    display: none;
   }
 
   /* Let scroll boxes grow so nothing is cut off on paper */

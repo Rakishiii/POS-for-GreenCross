@@ -3,7 +3,6 @@
 import { type FormEvent, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { consumeLogoutMessage, setStoredUser } from '@/lib/session'
-import ErrorModal from '@/app/components/ErrorModal'
 
 export default function LoginPage() {
   const router = useRouter()
@@ -26,7 +25,7 @@ export default function LoginPage() {
   if (!sessionChecked) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[radial-gradient(circle_at_top,_rgba(16,185,129,0.18),_transparent_38%),linear-gradient(180deg,_#f8fffb_0%,_#edfdf4_100%)] px-4 py-10">
-        <div className="rounded-2xl border border-emerald-100 bg-white px-5 py-4 text-sm font-medium text-emerald-900 shadow-sm">
+        <div className="border border-emerald-100 bg-white px-5 py-4 text-sm font-medium text-emerald-900 shadow-sm">
           Loading...
         </div>
       </div>
@@ -62,56 +61,69 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[radial-gradient(circle_at_top,_rgba(16,185,129,0.18),_transparent_38%),linear-gradient(180deg,_#f8fffb_0%,_#edfdf4_100%)] px-4 py-10">
-      <div className="w-full max-w-md rounded-3xl border border-emerald-100 bg-white/95 p-6 shadow-[0_18px_60px_rgba(15,23,42,0.12)] backdrop-blur">
-        <p className="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-700">
-          GreenCross Pharmacy POS
-        </p>
-        <h1 className="mt-2 text-3xl font-semibold text-slate-900">Login</h1>
-        <p className="mt-1 text-sm text-slate-600">Enter your email and password to continue.</p>
-        {noticeMessage && (
-          <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900">
-            {noticeMessage}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-          <div>
-            <ErrorModal open={!!errorMessage} message={errorMessage} onClose={() => setErrorMessage(null)} />
-            <label htmlFor="login-email" className="mb-1 block text-sm font-medium text-slate-700">Email</label>
-            <input
-              id="login-email"
-              name="email"
-              type="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              className="input-field"
-              placeholder="name@pharmacy.com"
-              required
-            />
-          </div>
-          <div>
-            <label htmlFor="login-password" className="mb-1 block text-sm font-medium text-slate-700">Password</label>
-            <input
-              id="login-password"
-              name="password"
-              type="password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              className="input-field"
-              placeholder="Your password"
-              required
-            />
-          </div>
-          <button type="submit" className="btn-success w-full justify-center py-2.5" disabled={loading}>
-            {loading ? 'Logging in...' : 'Login'}
-          </button>
-        </form>
-
-        <p className="mt-5 text-center text-sm text-slate-600">
-          Contact your administrator to create an account.
-        </p>
+    <div className="flex min-h-screen flex-col bg-white md:flex-row">
+      <div className="flex items-center justify-center bg-ink px-6 py-8 md:w-[44%] md:py-0">
+        <img
+          src="/icons/greencross-pill-logo-sm.png"
+          alt="Green Cross Drug Store"
+          width={480}
+          height={192}
+          className="h-auto w-[220px] md:w-[min(360px,80%)]"
+        />
       </div>
+
+      <main className="flex flex-1 items-center justify-center px-6 py-10">
+        <div className="w-full max-w-sm">
+          <h1>Log in</h1>
+          <p className="mt-1 text-slate-600">Use the email and password your administrator gave you.</p>
+
+          {noticeMessage && (
+            <p className="mt-5 rounded-md border border-brand-200 bg-brand-50 px-4 py-3 text-brand-900" role="status">
+              {noticeMessage}
+            </p>
+          )}
+          {errorMessage && (
+            <p className="mt-5 rounded-md border border-red-200 bg-red-50 px-4 py-3 font-bold text-red-800" role="alert">
+              {errorMessage}
+            </p>
+          )}
+
+          <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+            <label className="block font-bold text-slate-700">
+              Email
+              <input
+                id="login-email"
+                name="email"
+                type="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                className="input-field mt-1 font-normal"
+                autoComplete="username"
+                autoFocus
+                required
+              />
+            </label>
+            <label className="block font-bold text-slate-700">
+              Password
+              <input
+                id="login-password"
+                name="password"
+                type="password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                className="input-field mt-1 font-normal"
+                autoComplete="current-password"
+                required
+              />
+            </label>
+            <button type="submit" className="btn-primary w-full py-3 text-base" disabled={loading}>
+              {loading ? 'Logging in...' : 'Log in'}
+            </button>
+          </form>
+
+          <p className="mt-6 text-sm text-slate-500">Forgot your password? Ask an Admin to reset it from the Accounts page.</p>
+        </div>
+      </main>
     </div>
   )
 }

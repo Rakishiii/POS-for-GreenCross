@@ -214,15 +214,15 @@ export default function AuditLogPage() {
     <div>
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900">Audit Log</h1>
-          <p className="mt-1 text-sm text-slate-600">Track medicine and sales changes over time</p>
+          <h1>Audit log</h1>
+          <p className="mt-1 text-slate-600">Every change to products and prices, with who made it.</p>
         </div>
         <PrintReportLink href={`/print/audit?action=${filter}`} label="Print audit log" />
       </div>
 
       {!canManage ? (
-        <div className="card mb-4 border-emerald-200/80 bg-gradient-to-r from-white to-emerald-50/80 p-3.5 sm:p-4">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-emerald-700">
+        <div className="card mb-4 border-emerald-200/80 from-white p-3.5 sm:p-4">
+          <p className="text-[11px] font-semibold text-emerald-700">
             Read Only
           </p>
           <p className="mt-1 text-sm font-medium text-slate-700">
@@ -238,10 +238,10 @@ export default function AuditLogPage() {
       {message && (
         <div
           className={`mb-4 rounded-lg border px-4 py-3 text-sm font-medium ${
-            messageTone === 'success'
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-              : 'border-red-200 bg-red-50 text-red-700'
-          }`}
+ messageTone === 'success'
+ ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+ : 'border-red-200 bg-red-50 text-red-700'
+ }`}
         >
           {message}
         </div>
@@ -251,48 +251,48 @@ export default function AuditLogPage() {
         <button
           onClick={() => selectFilter('ALL')}
           className={`rounded-md px-3 py-1.5 text-sm font-medium ${
-            filter === 'ALL' ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-700'
-          }`}
+ filter === 'ALL' ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-700'
+ }`}
         >
           All ({counts.ALL || 0})
         </button>
         <button
           onClick={() => selectFilter('EDIT')}
           className={`rounded-md px-3 py-1.5 text-sm font-medium ${
-            filter === 'EDIT' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700'
-          }`}
+ filter === 'EDIT' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700'
+ }`}
         >
           Edits ({counts.EDIT || 0})
         </button>
         <button
           onClick={() => selectFilter('DELETE')}
           className={`rounded-md px-3 py-1.5 text-sm font-medium ${
-            filter === 'DELETE' ? 'bg-red-600 text-white' : 'bg-slate-100 text-slate-700'
-          }`}
+ filter === 'DELETE' ? 'bg-red-600 text-white' : 'bg-slate-100 text-slate-700'
+ }`}
         >
           Deletions ({counts.DELETE || 0})
         </button>
         <button
           onClick={() => selectFilter('VOID')}
           className={`rounded-md px-3 py-1.5 text-sm font-medium ${
-            filter === 'VOID' ? 'bg-red-700 text-white' : 'bg-slate-100 text-slate-700'
-          }`}
+ filter === 'VOID' ? 'bg-red-700 text-white' : 'bg-slate-100 text-slate-700'
+ }`}
         >
           Voids ({counts.VOID || 0})
         </button>
         <button
           onClick={() => selectFilter('STOCK_ADJUSTMENT')}
           className={`rounded-md px-3 py-1.5 text-sm font-medium ${
-            filter === 'STOCK_ADJUSTMENT' ? 'bg-emerald-700 text-white' : 'bg-slate-100 text-slate-700'
-          }`}
+ filter === 'STOCK_ADJUSTMENT' ? 'bg-emerald-700 text-white' : 'bg-slate-100 text-slate-700'
+ }`}
         >
           Stock ({counts.STOCK_ADJUSTMENT || 0})
         </button>
         <button
           onClick={() => selectFilter('EXPORT')}
           className={`rounded-md px-3 py-1.5 text-sm font-medium ${
-            filter === 'EXPORT' ? 'bg-blue-700 text-white' : 'bg-slate-100 text-slate-700'
-          }`}
+ filter === 'EXPORT' ? 'bg-blue-700 text-white' : 'bg-slate-100 text-slate-700'
+ }`}
         >
           Exports ({counts.EXPORT || 0})
         </button>
@@ -309,12 +309,12 @@ export default function AuditLogPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <span
                       className={`rounded-md px-2 py-0.5 text-xs font-semibold ${
-                        log.action === 'DELETE' || log.action === 'VOID'
-                          ? 'bg-red-100 text-red-700'
-                          : log.action === 'STOCK_ADJUSTMENT'
-                            ? 'bg-emerald-100 text-emerald-700'
-                          : 'bg-blue-100 text-blue-700'
-                      }`}
+ log.action === 'DELETE' || log.action === 'VOID'
+ ? 'bg-red-100 text-red-700'
+ : log.action === 'STOCK_ADJUSTMENT'
+ ? 'bg-emerald-100 text-emerald-700'
+ : 'bg-blue-100 text-blue-700'
+ }`}
                     >
                       {log.action}
                     </span>

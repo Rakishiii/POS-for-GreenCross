@@ -88,8 +88,7 @@ export default function BackupsPage() {
     <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900">Backup Status</h1>
-          <p className="mt-1 text-sm text-slate-600">Check recent backups and run a manual backup</p>
+          <h1>Backups</h1>
         </div>
         <div className="flex gap-2">
         <PrintButton label="Print" />
@@ -111,11 +110,11 @@ export default function BackupsPage() {
         <>
           <div className="grid gap-3 lg:grid-cols-3">
             <div className="card p-4 lg:col-span-2">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Backup Folder</p>
+              <p className="text-xs font-semibold text-slate-500">Backup Folder</p>
               <p className="mt-2 break-all text-sm font-medium text-slate-900">{status.backupDir}</p>
             </div>
             <div className="card p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Latest Backup File</p>
+              <p className="text-xs font-semibold text-slate-500">Latest Backup File</p>
               {status.latestFile ? (
                 <>
                   <p className="mt-2 text-sm font-semibold text-slate-900">{status.latestFile.name}</p>
@@ -153,7 +152,7 @@ export default function BackupsPage() {
             </div>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[520px] text-left text-sm">
-                <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                <thead className="bg-slate-50 text-xs text-slate-500">
                   <tr>
                     <th className="px-4 py-3">File</th>
                     <th className="px-4 py-3">Modified</th>

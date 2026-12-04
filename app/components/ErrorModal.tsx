@@ -21,7 +21,7 @@ export default function ErrorModal({
     >
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
 
-      <div className="relative z-10 w-full max-w-md rounded-2xl bg-white p-6 shadow-lg">
+      <div className="relative z-10 w-full max-w-md bg-white p-6">
         <div className="flex items-start justify-between">
           <h3 className="text-lg font-semibold text-slate-900">{title}</h3>
           <button

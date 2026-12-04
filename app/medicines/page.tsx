@@ -17,8 +17,7 @@ export default function MedicinesPage() {
     <div>
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900">Products</h1>
-          <p className="mt-1 text-sm text-slate-600">Add and manage pharmacy products</p>
+          <h1>Products</h1>
         </div>
         {canManage ? (
           <div className="flex flex-col gap-2 sm:flex-row">
@@ -33,8 +32,8 @@ export default function MedicinesPage() {
       </div>
 
       {!canManage && (
-        <div className="card mb-4 border-emerald-200/80 bg-gradient-to-r from-white to-emerald-50/80 p-3.5 sm:p-4">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-emerald-700">
+        <div className="card mb-4 border-emerald-200/80 from-white p-3.5 sm:p-4">
+          <p className="text-[11px] font-semibold text-emerald-700">
             Read Only
           </p>
           <p className="mt-1 text-sm font-medium text-slate-700">

@@ -1,5 +1,7 @@
 'use client'
 
+import { plural } from '@/lib/format'
+
 import { useEffect, useState } from 'react'
 import {
   OFFLINE_QUEUE_EVENT,
@@ -87,16 +89,16 @@ export default function OfflineStatusBanner() {
   if (isOffline) {
     message =
       queuedCount > 0
-        ? `Offline mode. ${queuedCount} queued sale(s) pending sync.`
+        ? `No connection. ${plural(queuedCount, 'saved sale')} waiting to send.`
         : 'Offline mode. New sales will be queued locally.'
   } else if (isSyncing) {
-    message = `Back online. Syncing ${queuedCount} queued sale(s)...`
+    message = `Back online. Sending ${plural(queuedCount, 'saved sale')}...`
   } else {
-    message = `${queuedCount} queued sale(s) pending sync.`
+    message = `${plural(queuedCount, 'saved sale')} waiting to send.`
   }
 
   return (
-    <div className="fixed bottom-3 right-3 z-[70] max-w-xs rounded-lg border border-emerald-300 bg-emerald-950/90 px-3 py-2 text-xs font-medium text-emerald-50 shadow-lg backdrop-blur no-print">
+    <div className="fixed bottom-3 right-3 z-[70] max-w-xs rounded-lg border border-emerald-300 bg-emerald-950/90 px-3 py-2 text-xs font-medium text-emerald-50 no-print">
       {message}
     </div>
   )

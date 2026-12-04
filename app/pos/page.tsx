@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { getStoredUser, type SessionUser } from '@/lib/session'
 import ErrorModal from '@/app/components/ErrorModal'
@@ -93,6 +93,12 @@ export default function POSPage() {
   const router = useRouter()
   const [medicines, setMedicines] = useState<Medicine[]>([])
   const [searchQuery, setSearchQuery] = useState('')
+  const searchInputRef = useRef<HTMLInputElement>(null)
+
+  // On counter PCs, be ready to type (or scan) immediately. Phones skip this to avoid popping the keyboard.
+  useEffect(() => {
+    if (window.matchMedia('(min-width: 1024px)').matches) searchInputRef.current?.focus()
+  }, [])
   const [debouncedQuery, setDebouncedQuery] = useState('')
   const [cart, setCart] = useState<CartItem[]>([])
   const [editQty, setEditQty] = useState<Record<string, string>>({})
@@ -499,343 +505,380 @@ export default function POSPage() {
     }
   }
 
+  const itemCount = cart.reduce((sum, item) => sum + item.cart_quantity, 0)
+  const commitQty = (key: string, fallback: number) => {
+    const raw = editQty[key]
+    setEditQty((current) => {
+      const copy = { ...current }
+      delete copy[key]
+      return copy
+    })
+    if (raw === undefined) return
+    const parsed = Number(raw)
+    if (raw && !Number.isNaN(parsed)) updateQuantity(key, parsed)
+    else updateQuantity(key, fallback)
+  }
+
   return (
-    <div>
-      <div className="mb-4">
-        <h1 className="text-2xl font-semibold text-slate-900">Point of Sale</h1>
-        <p className="mt-1 text-sm text-slate-600">Search medicines, build cart, and complete sales</p>
-        <div className="mt-2 inline-flex rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200">
-          Price mode: {priceMode.toUpperCase()}
-        </div>
+    <div className="pb-24 lg:pb-0">
+      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+        <h1>Point of Sale</h1>
+        {priceMode !== 'srp' && (
+          <p className="rounded bg-amber-100 px-2 py-1 text-sm font-bold text-amber-900">
+            Selling at {priceMode === 'reseller' ? 'reseller' : 'wholesaler'} prices
+          </p>
+        )}
       </div>
 
       {(isOffline || queuedSalesCount > 0) && (
-        <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50/80 px-3 py-2 text-sm text-emerald-900">
-          {isOffline && <p>Offline mode is active. Sales will be queued on this device until the connection is back.</p>}
-          {!isOffline && queuedSalesCount > 0 && <p>{queuedSalesCount} queued sale(s) are waiting to sync.</p>}
-          <div className="mt-2">
-            <button onClick={() => setShowFailedModal(true)} className="rounded-md bg-rose-50 px-2 py-1 text-sm font-semibold text-rose-700 hover:bg-rose-100">Manage failed queued sales</button>
-          </div>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-amber-900">
+          <p className="font-bold">
+            {isOffline
+              ? 'No connection to the server. Sales are saved on this device and sent when it reconnects.'
+              : `${queuedSalesCount} saved ${queuedSalesCount === 1 ? 'sale is' : 'sales are'} waiting to be sent.`}
+          </p>
+          <button onClick={() => setShowFailedModal(true)} className="text-sm font-bold underline underline-offset-4">
+            View saved sales
+          </button>
         </div>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <div className="space-y-4 lg:col-span-2">
-          <div className="card p-3 sm:p-4">
-            <h2 className="text-base font-semibold text-slate-900">Search Medicine</h2>
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
+        <section aria-label="Find products" className="space-y-3">
+          <label className="block">
+            <span className="sr-only">Search products</span>
             <input
-              type="text"
+              ref={searchInputRef}
+              type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Medicine or generic name"
-              className="input-field mt-3"
+              placeholder="Search by brand or generic name"
+              className="input-field py-3 text-lg"
               autoComplete="off"
               enterKeyHint="search"
             />
-            {debouncedQuery && searchResults.length === 0 && (
-              <p className="mt-3 text-sm text-slate-500">
-                {medicines.length === 0 ? 'Loading products...' : 'No products match your search.'}
-              </p>
-            )}
-            {searchResults.length >= MAX_SEARCH_RESULTS && (
-              <p className="mt-2 text-xs text-slate-500">Showing the first {MAX_SEARCH_RESULTS} matches. Type more to narrow down.</p>
-            )}
+          </label>
 
-            {searchResults.length > 0 && (
-              <div className="mt-3 max-h-56 overflow-y-auto rounded-lg border border-slate-200">
-                {searchResults.map((medicine) => {
-                  const promotionPricing = getPromotionPricing(medicine)
-                  const promo = promotionPricing.promotion
-                  const stockBreakdown = getStockBreakdown(medicine)
-                  const selectedBatchId = Number(selectedBatchByMedicineId[medicine.id] || 0) || null
-                  const selectedRegularBatch = selectedBatchId
-                    ? stockBreakdown.regularBatches.find((batch) => batch.id === selectedBatchId) ?? null
-                    : null
-                  const autoRegularBatch = stockBreakdown.regularBatches[0] ?? null
-                  const regularBatch = selectedRegularBatch ?? autoRegularBatch
-                  const regularKey = regularBatch ? `medicine-${medicine.id}-batch-${regularBatch.id}` : `medicine-${medicine.id}-regular`
-                  const promoKey = stockBreakdown.promoBatchId ? `medicine-${medicine.id}-promo-${stockBreakdown.promoBatchId}` : null
-                  const regularPrice = getBatchModePrice(regularBatch, medicine)
-                  const regularSaleLabel = selectedRegularBatch
-                    ? `Batch #${selectedRegularBatch.batch_number}`
-                    : regularBatch
-                      ? `Auto FEFO - Batch #${regularBatch.batch_number}`
-                      : 'Regular'
-                  return (
-                    <div key={medicine.id} className="border-b border-slate-100 px-3 py-2.5 last:border-b-0">
-                      <div className="mb-2 min-w-0">
-                        <div className="flex items-center gap-2">
-                          <div className="text-sm font-medium text-slate-900">{medicine.medicine_name}</div>
-                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
-                            {priceMode.toUpperCase()}
-                          </span>
-                        </div>
-                        <div className="text-xs text-slate-500">
-                          {[getGenericDisplay(medicine), medicine.strength].filter(Boolean).join(' - ')}
-                        </div>
-                      </div>
-
-                      <div className="space-y-2">
-                        {canSelectBatch && stockBreakdown.regularBatches.length > 0 && (
-                          <label className="block text-xs font-medium text-slate-600">
-                            Batch selection
-                            <select
-                              value={selectedBatchByMedicineId[medicine.id] || ''}
-                              onChange={(e) =>
-                                setSelectedBatchByMedicineId((prev) => ({
-                                  ...prev,
-                                  [medicine.id]: e.target.value,
-                                }))
-                              }
-                              className="input-field mt-1"
-                            >
-                              <option value="">Auto FEFO (oldest expiry)</option>
-                              {stockBreakdown.regularBatches.map((batch) => (
-                                <option key={batch.id} value={batch.id}>
-                                  Batch #{batch.batch_number} | Exp {batch.expiry_date ? new Date(batch.expiry_date).toLocaleDateString('en-PH') : 'N/A'} | Qty {batch.quantity_remaining} | {formatCurrency(getBatchModePrice(batch, medicine))}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                        )}
-
-                        <button
-                          type="button"
-                          onClick={() => regularBatch && addToCart({ medicine, cartKey: regularKey, unitPrice: regularPrice, availableStock: regularBatch.quantity_remaining, batchId: regularBatch.id, saleLabel: regularSaleLabel })}
-                          disabled={!regularBatch || stockBreakdown.regularStock <= 0}
-                          className="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 text-left hover:border-emerald-300 hover:bg-emerald-50/60 disabled:cursor-not-allowed disabled:opacity-60"
-                        >
-                          <div className="min-w-0">
-                            <div className="text-sm font-semibold text-slate-800">Regular</div>
-                            <div className="text-xs text-slate-500">Regular stock: {stockBreakdown.regularStock}</div>
-                            <div className="truncate text-[11px] font-medium text-slate-500">{regularSaleLabel}</div>
-                          </div>
-                          <div className="shrink-0 text-right">
-                            <div className="text-sm font-semibold text-emerald-700">{formatCurrency(regularPrice)}</div>
-                            <div className="text-[11px] font-medium text-slate-500">Add to cart</div>
-                          </div>
-                        </button>
-
-                        {promo && stockBreakdown.promoBatchId && promotionPricing.promoPrice !== null && (
-                          <button
-                            type="button"
-                            onClick={() => addToCart({ medicine, cartKey: promoKey!, unitPrice: promotionPricing.promoPrice!, availableStock: stockBreakdown.promoStock, batchId: stockBreakdown.promoBatchId, promotion: promo, saleLabel: 'Promo' })}
-                            disabled={stockBreakdown.promoStock <= 0}
-                            className="flex w-full items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-left hover:border-emerald-400 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-60"
-                          >
-                            <div className="min-w-0">
-                              <div className="text-sm font-semibold text-emerald-800">Promo batch #{promo.batchNumber}</div>
-                              <div className="text-xs text-emerald-700/80">{getPromotionLabel(promo)} · {stockBreakdown.promoStock} unit(s)</div>
-                            </div>
-                            <div className="text-right">
-                              <div className="text-sm font-semibold text-emerald-800">{formatCurrency(promotionPricing.promoPrice!)}</div>
-                              <div className="text-[11px] font-medium text-emerald-700">Add promo</div>
-                            </div>
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-          </div>
-
-          {alerts.length > 0 && (
-            <div className="card border-amber-200 bg-amber-50/70 p-3 sm:p-4">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-amber-900">Alerts</h3>
-                <button onClick={() => setAlerts([])} className="text-xs font-semibold text-amber-700 hover:text-amber-900">Clear</button>
-              </div>
-              <div className="mt-2 space-y-1">{alerts.map((a, i) => <p key={i} className="text-sm text-amber-800">{a}</p>)}</div>
-            </div>
+          {!debouncedQuery && (
+            <p className="text-sm text-slate-500">
+              {medicines.length === 0 ? 'Loading products...' : `Type to search ${medicines.length} products.`}
+            </p>
+          )}
+          {debouncedQuery && searchResults.length === 0 && (
+            <p className="text-sm text-slate-600">
+              {medicines.length === 0 ? 'Loading products...' : `No product matches "${debouncedQuery}".`}
+            </p>
           )}
 
-          <div className="card p-3 sm:p-4">
-            <h2 className="text-base font-semibold text-slate-900">Cart</h2>
-            {cart.length === 0 ? (
-              <p className="mt-3 text-sm text-slate-500">No items in cart.</p>
-            ) : (
-              <div className="mt-3 space-y-2">
-                {cart.map((item) => (
-                  <div key={item.cart_key} className="flex flex-col gap-2 rounded-lg border border-slate-200 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-slate-900">{item.medicine_name}</p>
-                      <p className="text-xs text-slate-500">{item.strength}</p>
-                      <p className="mt-1 text-xs text-slate-600">
-                        {item.sale_label}: {formatCurrency(item.unit_price)} x {item.cart_quantity} = <span className="font-semibold text-emerald-700">{formatCurrency(item.unit_price * item.cart_quantity)}</span>
-                      </p>
-                      {item.discount_percent > 0 && (
-                        <p className="mt-1 text-xs text-emerald-700">
-                          Line discount: {item.discount_percent}% off from {formatCurrency(item.original_price)}
+          {searchResults.length > 0 && (
+            <ul className="card max-h-[62vh] divide-y divide-slate-200 overflow-y-auto">
+              {searchResults.map((medicine) => {
+                const promotionPricing = getPromotionPricing(medicine)
+                const promo = promotionPricing.promotion
+                const stockBreakdown = getStockBreakdown(medicine)
+                const selectedBatchId = Number(selectedBatchByMedicineId[medicine.id] || 0) || null
+                const selectedRegularBatch = selectedBatchId
+                  ? stockBreakdown.regularBatches.find((batch) => batch.id === selectedBatchId) ?? null
+                  : null
+                const autoRegularBatch = stockBreakdown.regularBatches[0] ?? null
+                const regularBatch = selectedRegularBatch ?? autoRegularBatch
+                const regularKey = regularBatch ? `medicine-${medicine.id}-batch-${regularBatch.id}` : `medicine-${medicine.id}-regular`
+                const promoKey = stockBreakdown.promoBatchId ? `medicine-${medicine.id}-promo-${stockBreakdown.promoBatchId}` : null
+                const regularPrice = getBatchModePrice(regularBatch, medicine)
+                const regularSaleLabel = selectedRegularBatch
+                  ? `Batch #${selectedRegularBatch.batch_number}`
+                  : regularBatch
+                    ? `Auto FEFO - Batch #${regularBatch.batch_number}`
+                    : 'Regular'
+                const details = [getGenericDisplay(medicine), medicine.strength !== 'N/A' ? medicine.strength : null].filter(Boolean).join(', ')
+                const outOfStock = !regularBatch || stockBreakdown.regularStock <= 0
+
+                return (
+                  <li key={medicine.id} className="px-4 py-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="font-bold text-slate-900">{medicine.medicine_name}</p>
+                        {details && <p className="text-sm text-slate-600">{details}</p>}
+                        <p className={`mt-0.5 text-sm ${outOfStock ? 'font-bold text-red-700' : 'text-slate-500'}`}>
+                          {outOfStock ? 'Out of stock' : `${stockBreakdown.regularStock} in stock`}
                         </p>
-                      )}
-                      {item.promotion && (
-                        <p className="mt-1 text-xs text-emerald-700">
-                          {item.promotion.name}: {getPromotionLabel(item.promotion)}
-                        </p>
-                      )}
-                      <div className="mt-2 flex flex-wrap gap-2">
-                        {item.discount_percent > 0 ? (
-                          <button
-                            type="button"
-                            onClick={() => clearLineDiscount(item.cart_key)}
-                            className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100"
-                          >
-                            Remove line discount
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => applyLineDiscount(item.cart_key, 20)}
-                            className="rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-semibold text-blue-800 hover:bg-blue-100"
-                          >
-                            Apply 20% discount
-                          </button>
-                        )}
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => regularBatch && addToCart({ medicine, cartKey: regularKey, unitPrice: regularPrice, availableStock: regularBatch.quantity_remaining, batchId: regularBatch.id, saleLabel: regularSaleLabel })}
+                        disabled={outOfStock}
+                        className="btn-secondary shrink-0 border-brand-600 px-3 text-brand-800 hover:bg-brand-50"
+                        aria-label={`Add ${medicine.medicine_name} at ${formatCurrency(regularPrice)}`}
+                      >
+                        Add {formatCurrency(regularPrice)}
+                      </button>
                     </div>
-                    <div className="flex items-center gap-2">
+
+                    {canSelectBatch && stockBreakdown.regularBatches.length > 1 && (
+                      <label className="mt-2 flex items-center gap-2 text-sm text-slate-600">
+                        Batch
+                        <select
+                          value={selectedBatchByMedicineId[medicine.id] || ''}
+                          onChange={(e) => setSelectedBatchByMedicineId((prev) => ({ ...prev, [medicine.id]: e.target.value }))}
+                          className="input-field py-1 text-sm"
+                        >
+                          <option value="">Earliest expiry first (automatic)</option>
+                          {stockBreakdown.regularBatches.map((batch) => (
+                            <option key={batch.id} value={batch.id}>
+                              #{batch.batch_number}, expires {batch.expiry_date ? new Date(batch.expiry_date).toLocaleDateString('en-PH') : 'n/a'}, {batch.quantity_remaining} left, {formatCurrency(getBatchModePrice(batch, medicine))}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+
+                    {promo && stockBreakdown.promoBatchId && promotionPricing.promoPrice !== null && (
+                      <div className="mt-2 flex items-center justify-between gap-3 rounded-md bg-brand-50 px-3 py-2">
+                        <p className="min-w-0 text-sm text-brand-900">
+                          <span className="font-bold">{getPromotionLabel(promo)}</span> on batch #{promo.batchNumber}, {stockBreakdown.promoStock} left
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => addToCart({ medicine, cartKey: promoKey!, unitPrice: promotionPricing.promoPrice!, availableStock: stockBreakdown.promoStock, batchId: stockBreakdown.promoBatchId, promotion: promo, saleLabel: 'Promo' })}
+                          disabled={stockBreakdown.promoStock <= 0}
+                          className="btn-primary shrink-0 px-3"
+                        >
+                          Add promo {formatCurrency(promotionPricing.promoPrice!)}
+                        </button>
+                      </div>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+          {searchResults.length >= MAX_SEARCH_RESULTS && (
+            <p className="text-sm text-slate-500">Showing the first {MAX_SEARCH_RESULTS} matches. Type more of the name to narrow it down.</p>
+          )}
+
+          {alerts.length > 0 && (
+            <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3" role="status">
+              <div className="flex items-center justify-between gap-3">
+                <p className="font-bold text-amber-900">Check before selling</p>
+                <button onClick={() => setAlerts([])} className="text-sm font-bold text-amber-800 underline underline-offset-4">
+                  Dismiss
+                </button>
+              </div>
+              <ul className="mt-1 space-y-0.5 text-sm text-amber-900">
+                {alerts.map((a, i) => (
+                  <li key={i}>{a}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
+
+        <section id="ticket" aria-label="Current sale" className="card lg:sticky lg:top-6">
+          <div className="flex items-baseline justify-between border-b border-slate-200 px-4 py-3">
+            <h2>Current sale</h2>
+            <span className="text-sm text-slate-500">
+              {itemCount} {itemCount === 1 ? 'item' : 'items'}
+            </span>
+          </div>
+
+          {cart.length === 0 ? (
+            <p className="px-4 py-8 text-center text-slate-500">Search for a product and add it here.</p>
+          ) : (
+            <ul className="max-h-[40vh] divide-y divide-slate-200 overflow-y-auto">
+              {cart.map((item) => (
+                <li key={item.cart_key} className="px-4 py-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-bold text-slate-900">{item.medicine_name}</p>
+                      <p className="text-sm text-slate-500">
+                        {[item.strength !== 'N/A' ? item.strength : null, item.sale_label].filter(Boolean).join(', ')}
+                      </p>
+                    </div>
+                    <p className="shrink-0 font-bold">{formatCurrency(item.unit_price * item.cart_quantity)}</p>
+                  </div>
+                  {item.promotion && <p className="mt-1 text-sm text-brand-800">{getPromotionLabel(item.promotion)}</p>}
+                  {item.discount_percent > 0 && (
+                    <p className="mt-1 text-sm text-brand-800">
+                      {item.discount_percent}% off {formatCurrency(item.original_price)}
+                    </p>
+                  )}
+                  <div className="mt-2 flex items-center justify-between gap-2">
+                    <div className="flex items-center">
+                      <button
+                        type="button"
+                        onClick={() => updateQuantity(item.cart_key, item.cart_quantity - 1)}
+                        disabled={item.cart_quantity <= 1}
+                        className="h-9 w-9 rounded-l-md border border-slate-300 text-lg font-bold hover:bg-slate-50 disabled:opacity-40"
+                        aria-label={`One less ${item.medicine_name}`}
+                      >
+                        −
+                      </button>
                       <input
                         type="number"
+                        inputMode="numeric"
                         value={editQty[item.cart_key] ?? String(item.cart_quantity)}
-                        onChange={(e) => setEditQty((s) => ({ ...s, [item.cart_key]: e.target.value }))}
-                        onBlur={() => {
-                          const raw = editQty[item.cart_key]
-                          if (raw === undefined) return
-                          const parsed = Number(raw)
-                          if (!raw || Number.isNaN(parsed)) {
-                            // reset to existing quantity
-                            setEditQty((s) => {
-                              const copy = { ...s }
-                              delete copy[item.cart_key]
-                              return copy
-                            })
-                            return
-                          }
-                          updateQuantity(item.cart_key, parsed)
-                          setEditQty((s) => {
-                            const copy = { ...s }
-                            delete copy[item.cart_key]
-                            return copy
-                          })
-                        }}
+                        onChange={(e) => setEditQty((current) => ({ ...current, [item.cart_key]: e.target.value }))}
+                        onBlur={() => commitQty(item.cart_key, item.cart_quantity)}
                         onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            ;(e.target as HTMLInputElement).blur()
-                          }
+                          if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
                         }}
                         min={1}
                         max={item.quantity_in_stock}
-                        className="w-16 rounded-md border border-slate-300 px-2 py-1.5 text-center text-sm"
+                        className="h-9 w-14 border-y border-slate-300 text-center font-bold [appearance:textfield] focus:outline-none focus:ring-2 focus:ring-brand-600/30 [&::-webkit-inner-spin-button]:appearance-none"
+                        aria-label={`Quantity of ${item.medicine_name}`}
                       />
-                      <button onClick={() => removeFromCart(item.cart_key)} className="rounded-md px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 hover:text-red-800">Remove</button>
+                      <button
+                        type="button"
+                        onClick={() => updateQuantity(item.cart_key, item.cart_quantity + 1)}
+                        disabled={item.cart_quantity >= item.quantity_in_stock}
+                        className="h-9 w-9 rounded-r-md border border-slate-300 text-lg font-bold hover:bg-slate-50 disabled:opacity-40"
+                        aria-label={`One more ${item.medicine_name}`}
+                      >
+                        +
+                      </button>
+                      <span className="ml-2 text-sm text-slate-500">× {formatCurrency(item.unit_price)}</span>
+                    </div>
+                    <div className="flex gap-1">
+                      <button
+                        type="button"
+                        onClick={() => (item.discount_percent > 0 ? clearLineDiscount(item.cart_key) : applyLineDiscount(item.cart_key, 20))}
+                        className="rounded px-2 py-1 text-sm font-bold text-brand-800 hover:bg-brand-50"
+                      >
+                        {item.discount_percent > 0 ? 'Undo 20%' : '20% off'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeFromCart(item.cart_key)}
+                        className="rounded px-2 py-1 text-sm font-bold text-red-700 hover:bg-red-50"
+                      >
+                        Remove
+                      </button>
                     </div>
                   </div>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <div className="space-y-4 border-t border-slate-200 px-4 py-4">
+            <fieldset>
+              <legend className="mb-1.5 text-sm font-bold text-slate-700">Discount on whole sale</legend>
+              <div className="grid grid-cols-3 gap-1.5">
+                {([['none', 'None'], ['senior', 'Senior / PWD 20%'], ['custom', 'Other %']] as const).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={discountType === value}
+                    onClick={() => setDiscountType(value)}
+                    className={`rounded-md px-3 py-2 text-sm font-bold transition-colors ${discountType === value ? 'bg-brand-700 text-white' : 'bg-white text-slate-700 ring-1 ring-inset ring-slate-300 hover:bg-slate-50'}`}
+                  >
+                    {label}
+                  </button>
                 ))}
               </div>
-            )}
-          </div>
-        </div>
-
-        <div className="space-y-4">
-          <div className="card p-3 sm:p-4">
-            <h2 className="text-base font-semibold text-slate-900">Discount</h2>
-            <div className="mt-3 space-y-2">
-              <label className="flex items-center gap-2 rounded-md border border-slate-200 px-3 py-2 text-sm text-slate-700">
-                <input type="radio" checked={discountType === 'none'} onChange={() => setDiscountType('none')} className="h-4 w-4" />
-                No discount
-              </label>
-              <label className="flex items-center gap-2 rounded-md border border-slate-200 px-3 py-2 text-sm text-slate-700">
-                <input type="radio" checked={discountType === 'senior'} onChange={() => setDiscountType('senior')} className="h-4 w-4" />
-                Senior citizen (20%)
-              </label>
-              <label className="flex items-center gap-2 rounded-md border border-slate-200 px-3 py-2 text-sm text-slate-700">
-                <input type="radio" checked={discountType === 'custom'} onChange={() => setDiscountType('custom')} className="h-4 w-4" />
-                Custom
-              </label>
               {discountType === 'custom' && (
-                <input
-                  type="number"
-                  value={customDiscount}
-                  onChange={(e) => setCustomDiscount(Number(e.target.value) || 0)}
-                  min={0}
-                  max={100}
-                  placeholder="Discount %"
-                  className="input-field"
-                />
+                <label className="mt-2 flex items-center gap-2 text-sm">
+                  Percent off
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    value={customDiscount}
+                    onChange={(e) => setCustomDiscount(Number(e.target.value) || 0)}
+                    min={0}
+                    max={100}
+                    className="input-field w-24"
+                  />
+                </label>
               )}
-            </div>
-          </div>
+            </fieldset>
 
-          <div className="card p-3 sm:p-4">
-            <h2 className="text-base font-semibold text-slate-900">Payment</h2>
+            <fieldset>
+              <legend className="mb-1.5 text-sm font-bold text-slate-700">Payment</legend>
+              <div className="grid grid-cols-2 gap-1.5">
+                {['Cash', 'GCash'].map((method) => (
+                  <button
+                    key={method}
+                    type="button"
+                    aria-pressed={paymentMethod === method}
+                    onClick={() => setPaymentMethod(method)}
+                    className={`rounded-md px-3 py-2 text-sm font-bold transition-colors ${paymentMethod === method ? 'bg-brand-700 text-white' : 'bg-white text-slate-700 ring-1 ring-inset ring-slate-300 hover:bg-slate-50'}`}
+                  >
+                    {method}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+
             {requiresCustomerName && (
-              <div className="mt-3">
-                <label className="mb-1 block text-sm font-medium text-slate-700">Customer Name *</label>
+              <label className="block text-sm font-bold text-slate-700">
+                Customer or pharmacy name (required)
                 <input
                   type="text"
                   value={customerName}
                   onChange={(e) => setCustomerName(e.target.value)}
-                  placeholder="Customer or pharmacy name"
-                  className="input-field"
+                  className="input-field mt-1 font-normal"
                 />
-                <p className="mt-1 text-xs text-slate-500">Required for reseller and wholesaler sales.</p>
-              </div>
+              </label>
             )}
+
             {hasPrescriptionItems && (
-              <div className="mt-3 rounded-lg border border-blue-200 bg-blue-50/60 p-3">
-                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-blue-700">
-                  Prescription
-                </p>
-                <label className="mt-2 block text-sm font-medium text-slate-700">
-                  Prescription No. / Reference *
-                  <input
-                    type="text"
-                    value={prescriptionReference}
-                    onChange={(e) => setPrescriptionReference(e.target.value)}
-                    placeholder="Rx number or reference"
-                    className="input-field mt-1"
-                  />
+              <fieldset className="space-y-2 rounded-md border border-blue-200 bg-blue-50 p-3">
+                <legend className="px-1 text-sm font-bold text-blue-900">Prescription details</legend>
+                <label className="block text-sm font-bold text-slate-700">
+                  Prescription number (required)
+                  <input type="text" value={prescriptionReference} onChange={(e) => setPrescriptionReference(e.target.value)} className="input-field mt-1 font-normal" />
                 </label>
-                <label className="mt-2 block text-sm font-medium text-slate-700">
-                  Patient Name *
-                  <input
-                    type="text"
-                    value={prescriptionPatient}
-                    onChange={(e) => setPrescriptionPatient(e.target.value)}
-                    placeholder="Patient or customer name"
-                    className="input-field mt-1"
-                  />
+                <label className="block text-sm font-bold text-slate-700">
+                  Patient name (required)
+                  <input type="text" value={prescriptionPatient} onChange={(e) => setPrescriptionPatient(e.target.value)} className="input-field mt-1 font-normal" />
                 </label>
-                <label className="mt-2 block text-sm font-medium text-slate-700">
-                  Doctor / License
-                  <input
-                    type="text"
-                    value={prescriptionDoctor}
-                    onChange={(e) => setPrescriptionDoctor(e.target.value)}
-                    placeholder="Optional"
-                    className="input-field mt-1"
-                  />
+                <label className="block text-sm font-bold text-slate-700">
+                  Doctor or license number
+                  <input type="text" value={prescriptionDoctor} onChange={(e) => setPrescriptionDoctor(e.target.value)} placeholder="Optional" className="input-field mt-1 font-normal" />
                 </label>
-              </div>
+              </fieldset>
             )}
-            <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} className="input-field mt-3">
-              <option value="Cash">Cash</option>
-              <option value="GCash">GCash</option>
-            </select>
           </div>
 
-          <div className="card border-emerald-200 bg-emerald-50/60 p-3 sm:p-4">
-            <h2 className="text-base font-semibold text-slate-900">Summary</h2>
-            <div className="mt-3 space-y-1 text-sm">
-              <div className="flex justify-between text-slate-700"><span>Subtotal</span><span className="font-medium">{formatCurrency(subtotal)}</span></div>
-              {discountAmount > 0 && <div className="flex justify-between text-emerald-700"><span>Discount</span><span className="font-medium">-{formatCurrency(discountAmount)}</span></div>}
-              <div className="mt-2 flex justify-between border-t border-emerald-200 pt-2 text-base font-semibold text-emerald-800"><span>Total</span><span>{formatCurrency(finalTotal)}</span></div>
+          <div className="border-t border-slate-200 px-4 py-4">
+            <dl className="space-y-1 text-sm">
+              <div className="flex justify-between text-slate-600">
+                <dt>Subtotal</dt>
+                <dd>{formatCurrency(subtotal)}</dd>
+              </div>
+              {discountAmount > 0 && (
+                <div className="flex justify-between text-brand-800">
+                  <dt>Discount</dt>
+                  <dd>−{formatCurrency(discountAmount)}</dd>
+                </div>
+              )}
+            </dl>
+            <div className="mt-2 flex items-end justify-between gap-3">
+              <span className="font-bold text-slate-700">Total</span>
+              <span className="text-[2.75rem] font-bold leading-none text-ink">{formatCurrency(finalTotal)}</span>
             </div>
-            <button onClick={completeSale} disabled={cart.length === 0 || isProcessing} className="btn-success mt-4 w-full justify-center py-3 disabled:cursor-not-allowed disabled:opacity-60">{isProcessing ? 'Processing...' : 'Complete Sale'}</button>
+            <button
+              onClick={completeSale}
+              disabled={cart.length === 0 || isProcessing}
+              className="btn-primary mt-4 hidden w-full py-3 text-base lg:flex"
+            >
+              {isProcessing ? 'Saving sale...' : `Complete sale, ${paymentMethod}`}
+            </button>
           </div>
-        </div>
+        </section>
+      </div>
+
+      {/* Phones: the total and checkout stay reachable while scrolling the product list. */}
+      <div className="no-print fixed inset-x-0 bottom-0 z-20 flex items-center justify-between gap-3 border-t border-slate-200 bg-white px-4 py-3 lg:hidden">
+        <a href="#ticket" className="min-w-0">
+          <span className="block text-sm text-slate-600">
+            {itemCount} {itemCount === 1 ? 'item' : 'items'}, {paymentMethod}
+          </span>
+          <span className="block text-2xl font-bold leading-tight text-ink">{formatCurrency(finalTotal)}</span>
+        </a>
+        <button onClick={completeSale} disabled={cart.length === 0 || isProcessing} className="btn-primary px-5 py-3 text-base">
+          {isProcessing ? 'Saving...' : 'Complete sale'}
+        </button>
       </div>
 
       <ErrorModal open={!!modalMessage} title={modalTitle || 'Notice'} message={modalMessage} onClose={() => setModalMessage(null)} />

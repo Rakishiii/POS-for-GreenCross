@@ -2,7 +2,7 @@ import { prisma } from '@/lib/prisma'
 import Link from 'next/link'
 import DashboardAutoRefresh from './DashboardAutoRefresh'
 import PrintButton from '@/app/components/PrintButton'
-import { formatCurrency, formatDate, formatExpiry } from '@/lib/format'
+import { formatCurrency, formatDate, formatLongDate } from '@/lib/format'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -135,155 +135,126 @@ export default async function DashboardPage() {
   const averageSaleToday =
     data.transactionsToday > 0 ? data.salesToday / data.transactionsToday : 0
 
+  const today = new Date()
+  const daysLeft = (date: Date) => Math.max(0, Math.ceil((new Date(date).getTime() - today.getTime()) / 86_400_000))
+
   return (
-    <div className="space-y-3">
-      <div className="card overflow-hidden border-emerald-200/80 bg-gradient-to-r from-white to-emerald-50/80 p-5">
-        <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-700">Control Panel</p>
-            <h1 className="mt-1 text-2xl font-semibold text-slate-900">Dashboard</h1>
-            <p className="mt-1 text-sm text-slate-600">Daily sales and stock health in one view</p>
-          </div>
-
-          <div className="flex flex-col gap-2 md:items-end">
-            <div className="flex flex-wrap gap-2">
-              <Link href="/pos" className="btn-primary">
-                New Sale
-              </Link>
-              <Link href="/medicines" className="btn-secondary">
-                Manage Stock
-              </Link>
-              <Link href="/print/stock-alerts" target="_blank" className="btn-secondary no-print">
-                Print stock alerts
-              </Link>
-              <PrintButton label="Print dashboard" />
-            </div>
-            <DashboardAutoRefresh />
-          </div>
+    <div className="space-y-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1>Dashboard</h1>
+          <p className="mt-1 text-slate-600">{formatLongDate(today)}</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/pos" className="btn-primary no-print">
+            New sale
+          </Link>
+          <Link href="/print/stock-alerts" target="_blank" className="btn-secondary no-print">
+            Print stock alerts
+          </Link>
+          <PrintButton label="Print" />
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        <div className="dash-stat-card p-5" data-tone="emerald">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Sales Today</p>
-          <p className="mt-2 text-3xl font-semibold text-emerald-700">{formatCurrency(data.salesToday)}</p>
-          <p className="mt-1 text-xs text-slate-500">Finalized sales in current day</p>
+      <section aria-label="Sales" className="card grid grid-cols-2 divide-slate-200 sm:grid-cols-[1.4fr_1fr_1fr] sm:divide-x">
+        <div className="col-span-2 border-b border-slate-200 p-5 sm:col-span-1 sm:border-b-0">
+          <p className="font-bold text-slate-600">Sales today</p>
+          <p className="mt-1 text-[2.6rem] font-bold leading-none text-brand-800">{formatCurrency(data.salesToday)}</p>
+          <p className="mt-3 text-sm text-slate-600">
+            {data.transactionsToday} {data.transactionsToday === 1 ? 'sale' : 'sales'}, average {formatCurrency(averageSaleToday)}
+          </p>
         </div>
-
-        <div className="dash-stat-card p-5" data-tone="teal">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Transactions Today</p>
-          <p className="mt-2 text-3xl font-semibold text-teal-700">{data.transactionsToday}</p>
-          <p className="mt-1 text-xs text-slate-500">Completed purchases today</p>
+        <div className="p-5">
+          <p className="font-bold text-slate-600">This week</p>
+          <p className="mt-1 text-2xl font-bold text-slate-900">{formatCurrency(data.salesWeek)}</p>
         </div>
-
-        <div className="dash-stat-card p-5" data-tone="cyan">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Average Sale Today</p>
-          <p className="mt-2 text-3xl font-semibold text-emerald-700">{formatCurrency(averageSaleToday)}</p>
-          <p className="mt-1 text-xs text-slate-500">Average value per transaction</p>
+        <div className="border-l border-slate-200 p-5 sm:border-l-0">
+          <p className="font-bold text-slate-600">This month</p>
+          <p className="mt-1 text-2xl font-bold text-slate-900">{formatCurrency(data.salesMonth)}</p>
         </div>
+      </section>
 
-        <div className="dash-stat-card p-5" data-tone="sky">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Sales This Week</p>
-          <p className="mt-2 text-3xl font-semibold text-green-700">{formatCurrency(data.salesWeek)}</p>
-          <p className="mt-1 text-xs text-slate-500">Total from week start</p>
-        </div>
+      <figure className="border-l-[3px] border-brand-300 pl-4">
+        <blockquote className="text-slate-800">{todaysVerse.text}</blockquote>
+        <figcaption className="mt-1 text-sm text-slate-500">{todaysVerse.ref}</figcaption>
+      </figure>
 
-        <div className="dash-stat-card p-5" data-tone="emerald">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Sales This Month</p>
-          <p className="mt-2 text-3xl font-semibold text-emerald-700">{formatCurrency(data.salesMonth)}</p>
-          <p className="mt-1 text-xs text-slate-500">Running month total</p>
-        </div>
-
-        <div className="dash-stat-card p-5" data-tone="amber">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Low Stock Items</p>
-          <p className="mt-2 text-3xl font-semibold text-amber-700">{data.lowStockCount}</p>
-          <p className="mt-1 text-xs text-slate-500">At or below reorder level</p>
-        </div>
-      </div>
-
-      <div className="card p-4">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-700">Daily Verse</p>
-        <p className="mt-2 text-sm text-slate-800 font-medium">{todaysVerse.text}</p>
-        <p className="mt-1 text-xs text-slate-500">{todaysVerse.ref}</p>
-      </div>
-
-      <div className="space-y-4">
-        <section className="card overflow-hidden border-slate-200 bg-white">
-          <div className="border-b border-slate-200 px-4 py-3">
-            <h2 className="text-base font-semibold text-slate-900">Near Expiry Batches</h2>
-            <p className="mt-1 text-xs text-slate-500">Batch stock expiring within the next 2 months (soonest 10). Use “Print stock alerts” for the full list.</p>
+      <div className="grid items-start gap-5 xl:grid-cols-2">
+        <section className="card overflow-hidden">
+          <div className="flex items-baseline justify-between gap-3 border-b border-slate-200 px-4 py-3">
+            <h2>Expiring within 2 months</h2>
+            <span className="text-sm text-slate-500">Soonest first</span>
           </div>
-          <div className="overflow-hidden">
-            <table className="w-full table-fixed text-left text-sm">
-              <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="table-head">
                 <tr>
-                  <th className="w-[22%] px-4 py-3">Medicine</th>
-                  <th className="w-[15%] px-4 py-3">Batch</th>
-                  <th className="w-[20%] px-4 py-3">Supplier</th>
-                  <th className="w-[13%] px-4 py-3">Batch Stock</th>
-                  <th className="w-[14%] px-4 py-3">Reorder Level</th>
-                  <th className="w-[16%] px-4 py-3">Expiry Date</th>
+                  <th className="px-4 py-2">Product</th>
+                  <th className="px-4 py-2">Batch</th>
+                  <th className="px-4 py-2 text-right">Qty</th>
+                  <th className="px-4 py-2">Expires</th>
+                  <th className="px-4 py-2 text-right">Days left</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200 bg-white">
+              <tbody className="divide-y divide-slate-200">
                 {data.nearExpiryBatches.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-4 py-6 text-center text-sm text-slate-500">
-                      No near-expiry batches are expiring within the next 2 months.
+                    <td colSpan={5} className="px-4 py-6 text-center text-slate-500">
+                      Nothing expires in the next 2 months.
                     </td>
                   </tr>
                 ) : (
-                  data.nearExpiryBatches.map((batch) => (
-                    <tr key={batch.id} className="hover:bg-slate-50">
-                      <td className="break-words px-4 py-3 font-medium text-slate-900">{batch.medicine.medicine_name}</td>
-                      <td className="break-words px-4 py-3 text-slate-700">#{batch.batch_number}</td>
-                      <td className="break-words px-4 py-3 text-slate-600">{batch.supplier?.supplier_name || 'N/A'}</td>
-                      <td className="px-4 py-3 text-slate-700">{batch.quantity_remaining}</td>
-                      <td className="px-4 py-3 text-slate-700">{batch.medicine.reorder_level}</td>
-                      <td className="break-words px-4 py-3 text-slate-700">{formatDate(batch.expiry_date)}</td>
-                    </tr>
-                  ))
+                  data.nearExpiryBatches.map((batch) => {
+                    const left = daysLeft(batch.expiry_date)
+                    return (
+                      <tr key={batch.id}>
+                        <td className="px-4 py-2 font-bold text-slate-900">{batch.medicine.medicine_name}</td>
+                        <td className="px-4 py-2 text-slate-600">#{batch.batch_number}</td>
+                        <td className="px-4 py-2 text-right">{batch.quantity_remaining}</td>
+                        <td className="whitespace-nowrap px-4 py-2">{formatDate(batch.expiry_date)}</td>
+                        <td className={`px-4 py-2 text-right font-bold ${left <= 30 ? 'text-red-700' : 'text-amber-700'}`}>{left}</td>
+                      </tr>
+                    )
+                  })
                 )}
               </tbody>
             </table>
           </div>
         </section>
 
-        <section className="card overflow-hidden border-slate-200 bg-white">
-          <div className="border-b border-slate-200 px-4 py-3">
-            <h2 className="text-base font-semibold text-slate-900">Low Stock Medicines</h2>
-            <p className="mt-1 text-xs text-slate-500">
-              {data.lowStockCount > data.lowStockMedicines.length
-                ? `Showing the ${data.lowStockMedicines.length} lowest of ${data.lowStockCount} items at or below their reorder level`
-                : 'Medicines with stock at or below their reorder level'}
-            </p>
+        <section className="card overflow-hidden">
+          <div className="flex items-baseline justify-between gap-3 border-b border-slate-200 px-4 py-3">
+            <h2>Low on stock</h2>
+            <Link href="/print/stock-alerts" target="_blank" className="no-print text-sm font-bold text-brand-700 hover:underline">
+              {data.lowStockCount} {data.lowStockCount === 1 ? 'product' : 'products'}, print reorder list
+            </Link>
           </div>
-          <div className="overflow-hidden">
-            <table className="w-full table-fixed text-left text-sm">
-              <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="table-head">
                 <tr>
-                  <th className="w-[26%] px-4 py-3">Medicine</th>
-                  <th className="w-[24%] px-4 py-3">Supplier</th>
-                  <th className="w-[14%] px-4 py-3">Stock</th>
-                  <th className="w-[18%] px-4 py-3">Reorder Level</th>
-                  <th className="w-[18%] px-4 py-3">Expiry Date</th>
+                  <th className="px-4 py-2">Product</th>
+                  <th className="px-4 py-2">Supplier</th>
+                  <th className="px-4 py-2 text-right">In stock</th>
+                  <th className="px-4 py-2 text-right">Reorder at</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200 bg-white">
+              <tbody className="divide-y divide-slate-200">
                 {data.lowStockMedicines.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="px-4 py-6 text-center text-sm text-slate-500">
-                      No medicines are currently low in stock.
+                    <td colSpan={4} className="px-4 py-6 text-center text-slate-500">
+                      Every product is above its reorder level.
                     </td>
                   </tr>
                 ) : (
                   data.lowStockMedicines.map((medicine) => (
-                    <tr key={medicine.id} className="hover:bg-slate-50">
-                      <td className="break-words px-4 py-3 font-medium text-slate-900">{medicine.medicine_name}</td>
-                      <td className="break-words px-4 py-3 text-slate-600">{medicine.supplier?.supplier_name || 'N/A'}</td>
-                      <td className="px-4 py-3 text-slate-700">{medicine.quantity_in_stock}</td>
-                      <td className="px-4 py-3 text-slate-700">{medicine.reorder_level}</td>
-                      <td className="break-words px-4 py-3 text-slate-700">{formatExpiry(medicine.expiry_date)}</td>
+                    <tr key={medicine.id}>
+                      <td className="px-4 py-2 font-bold text-slate-900">{medicine.medicine_name}</td>
+                      <td className="px-4 py-2 text-slate-600">{medicine.supplier?.supplier_name || 'None'}</td>
+                      <td className={`px-4 py-2 text-right font-bold ${medicine.quantity_in_stock === 0 ? 'text-red-700' : 'text-amber-700'}`}>
+                        {medicine.quantity_in_stock}
+                      </td>
+                      <td className="px-4 py-2 text-right text-slate-600">{medicine.reorder_level}</td>
                     </tr>
                   ))
                 )}
@@ -293,6 +264,7 @@ export default async function DashboardPage() {
         </section>
       </div>
 
+      <DashboardAutoRefresh />
     </div>
   )
 }

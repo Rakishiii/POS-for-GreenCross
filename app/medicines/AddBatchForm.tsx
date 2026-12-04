@@ -232,7 +232,7 @@ export default function AddBatchForm() {
   return (
     <div className="max-w-2xl">
       <div className="mb-6">
-        <h1 className="text-2xl font-semibold text-slate-900">Add Batch</h1>
+        <h1>Add batch</h1>
         <p className="mt-1 text-sm text-slate-600">Record a new stock arrival for an existing medicine.</p>
       </div>
 
@@ -264,7 +264,7 @@ export default function AddBatchForm() {
             />
             <input type="hidden" name="medicine_id" value={formData.medicine_id} required />
             {showMedicineSuggestions && (
-              <div className="absolute left-0 right-0 top-full z-20 mt-1 max-h-64 overflow-auto rounded-lg border border-slate-200 bg-white shadow-lg">
+              <div className="absolute left-0 right-0 top-full z-20 mt-1 max-h-64 overflow-auto rounded-lg border border-slate-200 bg-white">
                 {filteredMedicines.length > 0 ? (
                   filteredMedicines.map((med) => (
                     <button
@@ -306,7 +306,7 @@ export default function AddBatchForm() {
               className="input-field w-full"
             />
             {showSupplierSuggestions && filteredSuppliers.length > 0 && (
-              <div className="absolute top-full left-0 right-0 z-10 mt-1 rounded-lg border border-slate-200 bg-white shadow-lg">
+              <div className="absolute top-full left-0 right-0 z-10 mt-1 rounded-lg border border-slate-200 bg-white">
                 {filteredSuppliers.map((supplier) => (
                   <button
                     key={supplier.id}

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { getLocalDateInputValue } from '@/lib/shift-date'
 import { getStoredUser, type SessionUser } from '@/lib/session'
-import { formatCurrency } from '@/lib/format'
+import { formatCurrency, plural } from '@/lib/format'
 import PrintReportLink from '@/app/components/PrintReportLink'
 
 type ShiftSummary = {
@@ -146,8 +146,8 @@ export default function ShiftClosePage() {
     <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900">Shift Close</h1>
-          <p className="mt-1 text-sm text-slate-600">Review daily totals and close the cash drawer</p>
+          <h1>Shift close</h1>
+          <p className="mt-1 text-slate-600">Count the cash drawer at the end of the day and record it.</p>
         </div>
         <PrintReportLink href={`/print/shift-close?date=${date}`} label="Print day report" />
       </div>
@@ -173,10 +173,10 @@ export default function ShiftClosePage() {
       {message && (
         <div
           className={`rounded-lg border px-4 py-3 text-sm font-medium ${
-            messageTone === 'success'
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-              : 'border-red-200 bg-red-50 text-red-700'
-          }`}
+ messageTone === 'success'
+ ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+ : 'border-red-200 bg-red-50 text-red-700'
+ }`}
         >
           {message}
         </div>
@@ -188,21 +188,21 @@ export default function ShiftClosePage() {
         <>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <div className="dash-stat-card p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Cash Expected</p>
-              <p className="mt-2 text-2xl font-semibold text-emerald-700">{formatCurrency(summary.cashExpected)}</p>
+              <p className="text-xs font-semibold text-slate-500">Cash Expected</p>
+              <p className="mt-1 text-2xl font-bold text-slate-900">{formatCurrency(summary.cashExpected)}</p>
             </div>
             <div className="dash-stat-card p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Non-Cash</p>
-              <p className="mt-2 text-2xl font-semibold text-blue-700">{formatCurrency(summary.nonCashTotal)}</p>
+              <p className="text-xs font-semibold text-slate-500">Non-Cash</p>
+              <p className="mt-1 text-2xl font-bold text-slate-900">{formatCurrency(summary.nonCashTotal)}</p>
             </div>
             <div className="dash-stat-card p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Transactions</p>
-              <p className="mt-2 text-2xl font-semibold text-slate-900">{summary.transactionCount}</p>
+              <p className="text-xs font-semibold text-slate-500">Transactions</p>
+              <p className="mt-1 text-2xl font-bold text-slate-900">{summary.transactionCount}</p>
             </div>
             <div className="dash-stat-card p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Voided Sales</p>
-              <p className="mt-2 text-2xl font-semibold text-red-700">{formatCurrency(summary.voidedSales)}</p>
-              <p className="mt-1 text-xs text-slate-500">{summary.voidedCount} voided transaction(s)</p>
+              <p className="text-xs font-semibold text-slate-500">Voided Sales</p>
+              <p className="mt-1 text-2xl font-bold text-red-700">{formatCurrency(summary.voidedSales)}</p>
+              <p className="mt-1 text-xs text-slate-500">{plural(summary.voidedCount, 'voided sale')}</p>
             </div>
           </div>
 
@@ -279,7 +279,7 @@ export default function ShiftClosePage() {
                   </p>
                 </div>
                 <span className="w-fit rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-800">
-                  {(summary.closeHistoryForDate ?? []).length} saved close(s)
+                  {plural((summary.closeHistoryForDate ?? []).length, 'saved close')}
                 </span>
               </div>
             </div>
@@ -291,7 +291,7 @@ export default function ShiftClosePage() {
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[760px] text-left text-sm">
-                  <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                  <thead className="bg-slate-50 text-xs text-slate-500">
                     <tr>
                       <th className="px-4 py-3">Saved</th>
                       <th className="px-4 py-3">Staff</th>
@@ -316,15 +316,15 @@ export default function ShiftClosePage() {
                         <td className="px-4 py-3 text-right text-slate-700">{formatCurrency(close.cash_counted)}</td>
                         <td
                           className={`px-4 py-3 text-right font-semibold ${
-                            close.cash_difference === 0 ? 'text-emerald-700' : 'text-red-700'
-                          }`}
+ close.cash_difference === 0 ? 'text-emerald-700' : 'text-red-700'
+ }`}
                         >
                           {formatCurrency(close.cash_difference)}
                         </td>
                         <td className="px-4 py-3 text-right text-slate-700">
                           <div>{formatCurrency(close.total_sales)}</div>
                           <div className="text-xs text-slate-500">
-                            {close.transaction_count} sale(s), {close.voided_count} void(s)
+                            {plural(close.transaction_count, 'sale')}, {plural(close.voided_count, 'void')}
                           </div>
                         </td>
                         <td className="max-w-[220px] px-4 py-3 text-slate-600">

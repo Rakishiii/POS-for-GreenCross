@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { getStoredUser, type SessionUser } from '@/lib/session'
-import { formatCurrency } from '@/lib/format'
+import { formatCurrency, plural } from '@/lib/format'
 import { getCurrentMonthKey } from '@/lib/dates'
 import PrintReportLink from '@/app/components/PrintReportLink'
 
@@ -106,8 +106,7 @@ export default function ReportsPage() {
     <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900">Monthly Sales Report</h1>
-          <p className="mt-1 text-sm text-slate-600">Review revenue, discounts, profit, and medicine movement</p>
+          <h1>Monthly report</h1>
         </div>
         <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-end">
         <PrintReportLink href={`/print/monthly-report?month=${month}`} label="Print report" />
@@ -127,10 +126,10 @@ export default function ReportsPage() {
       {message && (
         <div
           className={`rounded-lg border px-4 py-3 text-sm font-medium ${
-            messageTone === 'success'
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-              : 'border-red-200 bg-red-50 text-red-700'
-          }`}
+ messageTone === 'success'
+ ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+ : 'border-red-200 bg-red-50 text-red-700'
+ }`}
         >
           {message}
         </div>
@@ -142,34 +141,34 @@ export default function ReportsPage() {
         <>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <div className="dash-stat-card p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Total Sales</p>
-              <p className="mt-2 text-2xl font-semibold text-emerald-700">{formatCurrency(report.totalSales)}</p>
-              <p className="mt-1 text-xs text-slate-500">{report.completedTransactions} completed transaction(s)</p>
+              <p className="text-xs font-semibold text-slate-500">Total Sales</p>
+              <p className="mt-1 text-2xl font-bold text-slate-900">{formatCurrency(report.totalSales)}</p>
+              <p className="mt-1 text-xs text-slate-500">{plural(report.completedTransactions, 'completed sale')}</p>
             </div>
             <div className="dash-stat-card p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Cash</p>
-              <p className="mt-2 text-2xl font-semibold text-emerald-700">{formatCurrency(report.cashSales)}</p>
+              <p className="text-xs font-semibold text-slate-500">Cash</p>
+              <p className="mt-1 text-2xl font-bold text-slate-900">{formatCurrency(report.cashSales)}</p>
             </div>
             <div className="dash-stat-card p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Non-Cash</p>
-              <p className="mt-2 text-2xl font-semibold text-blue-700">{formatCurrency(report.nonCashSales)}</p>
+              <p className="text-xs font-semibold text-slate-500">Non-Cash</p>
+              <p className="mt-1 text-2xl font-bold text-slate-900">{formatCurrency(report.nonCashSales)}</p>
             </div>
             <div className="dash-stat-card p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Voided Sales</p>
-              <p className="mt-2 text-2xl font-semibold text-red-700">{formatCurrency(report.voidedSales)}</p>
-              <p className="mt-1 text-xs text-slate-500">{report.voidedTransactions} voided transaction(s)</p>
+              <p className="text-xs font-semibold text-slate-500">Voided Sales</p>
+              <p className="mt-1 text-2xl font-bold text-red-700">{formatCurrency(report.voidedSales)}</p>
+              <p className="mt-1 text-xs text-slate-500">{plural(report.voidedTransactions, 'voided sale')}</p>
             </div>
             <div className="dash-stat-card p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Discounts</p>
-              <p className="mt-2 text-2xl font-semibold text-amber-700">{formatCurrency(report.totalDiscounts)}</p>
+              <p className="text-xs font-semibold text-slate-500">Discounts</p>
+              <p className="mt-1 text-2xl font-bold text-slate-900">{formatCurrency(report.totalDiscounts)}</p>
             </div>
             <div className="dash-stat-card p-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Cost of Goods</p>
-              <p className="mt-2 text-2xl font-semibold text-slate-800">{formatCurrency(report.costOfGoods)}</p>
+              <p className="text-xs font-semibold text-slate-500">Cost of Goods</p>
+              <p className="mt-1 text-2xl font-bold text-slate-900">{formatCurrency(report.costOfGoods)}</p>
             </div>
             <div className="dash-stat-card p-4 sm:col-span-2">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Gross Profit</p>
-              <p className="mt-2 text-2xl font-semibold text-emerald-700">{formatCurrency(report.grossProfit)}</p>
+              <p className="text-xs font-semibold text-slate-500">Gross Profit</p>
+              <p className="mt-1 text-2xl font-bold text-slate-900">{formatCurrency(report.grossProfit)}</p>
               <p className="mt-1 text-xs text-slate-500">Sales minus recorded cost at time of sale</p>
             </div>
           </div>
@@ -181,7 +180,7 @@ export default function ReportsPage() {
             </div>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[520px] text-left text-sm">
-                <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                <thead className="bg-slate-50 text-xs text-slate-500">
                   <tr>
                     <th className="px-4 py-3">Medicine</th>
                     <th className="px-4 py-3 text-right">Quantity</th>

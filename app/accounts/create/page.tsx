@@ -112,7 +112,7 @@ export default function CreateAccountPage() {
         <Link href="/accounts" className="text-sm font-semibold text-emerald-700 hover:text-emerald-800">
           &larr; Back to Accounts
         </Link>
-        <h1 className="mt-2 text-2xl font-semibold text-slate-900">Create Account</h1>
+        <h1 className="mt-2">Create account</h1>
         <p className="mt-1 text-sm text-slate-600">Add a staff login and choose what they can access</p>
       </div>
 

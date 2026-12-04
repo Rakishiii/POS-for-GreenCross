@@ -2,18 +2,9 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { formatTime } from '@/lib/format'
 
 const DASHBOARD_AUTO_REFRESH_MS = 15000
-
-function formatRefreshTime(value: Date | null) {
-  return value
-    ? value.toLocaleTimeString('en-PH', {
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-      })
-    : 'Waiting...'
-}
 
 export default function DashboardAutoRefresh() {
   const router = useRouter()
@@ -38,8 +29,8 @@ export default function DashboardAutoRefresh() {
   }, [router])
 
   return (
-    <p className="text-xs font-medium text-emerald-700">
-      Auto-refreshes every {DASHBOARD_AUTO_REFRESH_MS / 1000}s · Last updated {formatRefreshTime(lastRefresh)}
+    <p className="no-print text-sm text-slate-500">
+      Updates every {DASHBOARD_AUTO_REFRESH_MS / 1000} seconds{lastRefresh ? `, last at ${formatTime(lastRefresh)}` : ''}
     </p>
   )
 }

@@ -28,16 +28,16 @@ export default function ConfirmModal({
   if (!open) return null
   if (typeof document === 'undefined') return null
 
-  const confirmClass = tone === 'danger' ? 'btn-danger' : 'btn-primary'
+  const confirmClass = tone === 'danger' ? 'btn-danger-solid' : 'btn-primary'
 
   return createPortal(
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-[9999] flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/40" onClick={loading ? undefined : onClose} />
 
-      <div className="relative z-10 w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+      <div className="relative z-10 w-full max-w-md border border-slate-200 bg-white p-6">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-700">
+            <p className="text-xs font-semibold text-emerald-700">
               Confirmation
             </p>
             <h3 className="mt-1 text-lg font-semibold text-slate-900">{title}</h3>

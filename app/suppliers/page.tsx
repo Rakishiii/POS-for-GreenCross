@@ -1,6 +1,6 @@
 ﻿'use client'
 
-import { formatCurrency, formatDate } from '@/lib/format'
+import { formatCurrency, formatDate, formatExpiry, plural } from '@/lib/format'
 import PrintButton from '@/app/components/PrintButton'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -210,12 +210,12 @@ export default function SuppliersPage() {
     <div className="min-w-0 overflow-hidden">
       <div className="mb-4 flex min-w-0 flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
-          <h1 className="text-2xl font-semibold text-slate-900">Suppliers</h1>
+          <h1>Suppliers</h1>
           <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600">See products each supplier has delivered, based on received batches.</p>
           <PrintButton label="Print suppliers" className="btn-secondary mt-2" />
         </div>
         <div className="w-full sm:w-80">
-          <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">Search</label>
+          <label className="mb-1 block text-xs font-semibold text-slate-500">Search</label>
           <input
             type="text"
             value={search}
@@ -243,7 +243,7 @@ export default function SuppliersPage() {
             const totalBatches = supplier.batches.length
 
             return (
-              <section key={supplier.id} className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-5">
+              <section key={supplier.id} className="min-w-0 overflow-hidden border border-slate-200 bg-white p-3 shadow-sm sm:p-5">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div className="min-w-0 flex-1">
                     <h2 className="break-words text-xl font-semibold text-slate-900">{supplier.supplier_name}</h2>
@@ -257,8 +257,8 @@ export default function SuppliersPage() {
 
                   <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
                     <div className="flex flex-wrap gap-2 text-xs font-semibold sm:justify-end">
-                      <span className="rounded-full bg-emerald-100 px-3 py-1 text-emerald-700">{totalMedicines} product(s)</span>
-                      <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-700">{totalBatches} active batch(es)</span>
+                      <span className="rounded-full bg-emerald-100 px-3 py-1 text-emerald-700">{plural(totalMedicines, 'product')}</span>
+                      <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-700">{plural(totalBatches, 'active batch', 'active batches')}</span>
                     </div>
                     <button
                       type="button"
@@ -293,7 +293,7 @@ export default function SuppliersPage() {
                                   Remaining: <strong className="text-slate-900">{medicine.total_quantity_remaining ?? 0}</strong>
                                 </span>
                                 <span className="rounded-lg bg-white px-2 py-1 text-slate-600">
-                                  Expiry: <strong className="text-slate-900">{medicine.nearest_expiry_date ? formatDate(medicine.nearest_expiry_date) : 'N/A'}</strong>
+                                  Expiry: <strong className="text-slate-900">{medicine.nearest_expiry_date ? formatExpiry(medicine.nearest_expiry_date) : 'None'}</strong>
                                 </span>
                               </div>
                             </div>
@@ -302,7 +302,7 @@ export default function SuppliersPage() {
 
                         <div className="hidden overflow-x-auto rounded-lg border border-slate-200 md:block">
                           <table className="w-full min-w-[980px] text-left text-sm">
-                            <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                            <thead className="bg-slate-50 text-xs text-slate-500">
                               <tr>
                                 <th className="px-3 py-2">Product</th>
                                 <th className="px-3 py-2">Generic</th>
@@ -329,7 +329,7 @@ export default function SuppliersPage() {
                                     </div>
                                   </td>
                                   <td className="px-3 py-2 text-slate-600">
-                                    {medicine.nearest_expiry_date ? formatDate(medicine.nearest_expiry_date) : 'N/A'}
+                                    {medicine.nearest_expiry_date ? formatExpiry(medicine.nearest_expiry_date) : 'None'}
                                   </td>
                                 </tr>
                               ))}
@@ -354,27 +354,23 @@ export default function SuppliersPage() {
                                 <p className="break-all text-xs text-slate-500">Batch #{batch.batch_number}</p>
                               </div>
                               <div className="text-left text-xs text-slate-500 sm:text-right">
-                                <p>Expiry: {formatDate(batch.expiry_date)}</p>
-                                <p>Qty: {batch.quantity_remaining}/{batch.quantity_received}</p>
+                                <p>Expiry: {formatExpiry(batch.expiry_date)}</p>
+                                <p>{batch.quantity_remaining} of {batch.quantity_received} left</p>
                               </div>
                             </div>
-                            <div className="mt-2 flex flex-wrap gap-2 text-xs">
-                              <span className="rounded-full bg-slate-100 px-2 py-1 text-slate-700">
-                                Cost/pc: {formatCurrency(batch.cost_price)}
-                              </span>
-                              <span className="rounded-full bg-emerald-100 px-2 py-1 text-emerald-700">
-                                Sell/pc: {formatCurrency(batch.selling_price)}
-                              </span>
-                              <span className="rounded-full bg-blue-50 px-2 py-1 text-blue-700">
-                                Reseller/pc: {formatCurrency(batch.reseller_price ?? batch.selling_price)}
-                              </span>
-                              <span className="rounded-full bg-indigo-50 px-2 py-1 text-indigo-700">
-                                Wholesaler/pc: {formatCurrency(batch.wholesaler_price ?? batch.selling_price)}
-                              </span>
-                              <span className="rounded-full bg-blue-100 px-2 py-1 text-blue-700">
-                                {batch.medicine.product_type}
-                              </span>
-                            </div>
+                            <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-0.5 text-sm sm:grid-cols-4">
+                              {([
+                                ['Cost', batch.cost_price],
+                                ['SRP', batch.selling_price],
+                                ['Reseller', batch.reseller_price ?? batch.selling_price],
+                                ['Wholesaler', batch.wholesaler_price ?? batch.selling_price],
+                              ] as const).map(([label, value]) => (
+                                <div key={label}>
+                                  <dt className="text-slate-500">{label}</dt>
+                                  <dd className="font-bold text-slate-900">{formatCurrency(value)}</dd>
+                                </div>
+                              ))}
+                            </dl>
                             {batch.notes && <p className="mt-2 text-xs text-slate-500">{batch.notes}</p>}
                             <div className="mt-3 grid grid-cols-2 gap-2 sm:flex">
                               <button

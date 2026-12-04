@@ -83,3 +83,8 @@ export function getGenericDisplay(medicine: { generic_names?: unknown; generic_n
   const names = parseGenericNames(medicine.generic_names)
   return names.length > 0 ? names.join(', ') : medicine.generic_name || ''
 }
+
+/** "1 sale", "3 sales". */
+export function plural(count: number, word: string, pluralWord = `${word}s`) {
+  return `${count} ${count === 1 ? word : pluralWord}`
+}

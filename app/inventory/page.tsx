@@ -109,8 +109,7 @@ export default function InventoryPage() {
     <div>
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900">Inventory</h1>
-          <p className="mt-1 text-sm text-slate-600">Stock levels and availability</p>
+          <h1>Inventory</h1>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {refreshing && <p className="text-xs font-medium text-emerald-700">Updating inventory...</p>}
@@ -126,8 +125,8 @@ export default function InventoryPage() {
       )}
 
       {!canManage && (
-        <div className="card mb-4 border-emerald-200/80 bg-gradient-to-r from-white to-emerald-50/80 p-3.5 sm:p-4">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-emerald-700">
+        <div className="card mb-4 border-emerald-200/80 from-white p-3.5 sm:p-4">
+          <p className="text-[11px] font-semibold text-emerald-700">
             Read Only
           </p>
           <p className="mt-1 text-sm font-medium text-slate-700">

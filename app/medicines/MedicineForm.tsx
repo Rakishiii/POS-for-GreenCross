@@ -462,8 +462,8 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
   const defaultDate = medicine && !noExpiry ? new Date(medicine.expiry_date).toISOString().split('T')[0] : ''
   return (
     <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
-      <section className="rounded-2xl border border-emerald-100 bg-emerald-50/50 p-4 sm:p-5">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-700">Step 1</p>
+      <section className="border border-emerald-100 bg-emerald-50/50 p-4 sm:p-5">
+        <p className="text-xs font-semibold text-emerald-700">Step 1</p>
         <h2 className="mt-1 text-lg font-semibold text-slate-900">Choose the product type</h2>
         <p className="mt-1 text-sm text-slate-600">
           Choose where this product belongs. Medicine includes the complete clinical details.
@@ -474,10 +474,10 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
             <label
               key={type}
               className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2.5 transition ${
-                productType === type
-                  ? 'border-emerald-300 bg-white shadow-sm'
-                  : 'border-slate-200 bg-white hover:bg-slate-50'
-              }`}
+ productType === type
+ ? 'border-emerald-300 bg-white shadow-sm'
+ : 'border-slate-200 bg-white hover:bg-slate-50'
+ }`}
             >
               <input
                 type="radio"
@@ -493,8 +493,8 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
         </div>
       </section>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-700">Step 2</p>
+      <section className="border border-slate-200 bg-white p-4 sm:p-5">
+        <p className="text-xs font-semibold text-emerald-700">Step 2</p>
         <h2 className="mt-1 text-lg font-semibold text-slate-900">Basic details</h2>
         <p className="mt-1 text-sm text-slate-600">Keep the name simple so staff can find it quickly later.</p>
 
@@ -569,8 +569,8 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
       </section>
 
       {isMedicineProduct && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-700">Step 3</p>
+        <section className="border border-slate-200 bg-white p-4 sm:p-5">
+          <p className="text-xs font-semibold text-emerald-700">Step 3</p>
           <h2 className="mt-1 text-lg font-semibold text-slate-900">Medicine classification</h2>
           <p className="mt-1 text-sm text-slate-600">How is this medicine categorized?</p>
 
@@ -691,8 +691,8 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
       )}
 
       {isStrengthSizeProduct && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-700">Step 3</p>
+        <section className="border border-slate-200 bg-white p-4 sm:p-5">
+          <p className="text-xs font-semibold text-emerald-700">Step 3</p>
           <h2 className="mt-1 text-lg font-semibold text-slate-900">Medicine classification</h2>
           <p className="mt-1 text-sm text-slate-600">Select a strength or package size if applicable. Leave it blank to save N/A.</p>
 
@@ -726,8 +726,8 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
         </section>
       )}
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-700">Step {hasClassificationStep ? '4' : '3'}</p>
+      <section className="border border-slate-200 bg-white p-4 sm:p-5">
+        <p className="text-xs font-semibold text-emerald-700">Step {hasClassificationStep ? '4' : '3'}</p>
         <h2 className="mt-1 text-lg font-semibold text-slate-900">Pricing and stock</h2>
         <p className="mt-1 text-sm text-slate-600">These are the fields staff usually enter every time.</p>
 
@@ -851,8 +851,8 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
       </section>
 
       {isMedicineProduct && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-700">Step 5</p>
+        <section className="border border-slate-200 bg-white p-4 sm:p-5">
+          <p className="text-xs font-semibold text-emerald-700">Step 5</p>
           <h2 className="mt-1 text-lg font-semibold text-slate-900">Prescription requirement</h2>
           <p className="mt-1 text-sm text-slate-600">Does this medicine require a prescription?</p>
           <div className="mt-4 grid gap-2 sm:grid-cols-2">
@@ -895,16 +895,16 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
 
       {toast && (
         <div
-          className={`fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 rounded-lg px-6 py-4 shadow-2xl flex items-center gap-3 max-w-sm animate-in fade-in z-50 ${
-            toast.type === 'error'
-              ? 'bg-red-50 border border-red-200'
-              : 'bg-emerald-50 border border-emerald-200'
-          }`}
+          className={`fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 rounded-lg px-6 py-4 flex items-center gap-3 max-w-sm animate-in fade-in z-50 ${
+ toast.type === 'error'
+ ? 'bg-red-50 border border-red-200'
+ : 'bg-emerald-50 border border-emerald-200'
+ }`}
         >
           <div
             className={`h-6 w-6 rounded-full flex items-center justify-center text-white text-sm font-bold flex-shrink-0 ${
-              toast.type === 'error' ? 'bg-red-500' : 'bg-emerald-500'
-            }`}
+ toast.type === 'error' ? 'bg-red-500' : 'bg-emerald-500'
+ }`}
           >
             {toast.type === 'error' ? '!' : '✓'}
           </div>

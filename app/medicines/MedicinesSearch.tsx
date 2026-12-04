@@ -163,7 +163,7 @@ export default function MedicinesSearch({
       <div className="mb-4 rounded-xl border border-slate-200 bg-white p-3 sm:p-4">
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
           <div>
-            <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <label className="mb-1 block text-xs font-semibold text-slate-500">
               Search
             </label>
             <input
@@ -176,7 +176,7 @@ export default function MedicinesSearch({
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <label className="mb-1 block text-xs font-semibold text-slate-500">
               Product Type
             </label>
             <select
@@ -196,7 +196,7 @@ export default function MedicinesSearch({
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <label className="mb-1 block text-xs font-semibold text-slate-500">
               Classification
             </label>
             <select
@@ -211,7 +211,7 @@ export default function MedicinesSearch({
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <label className="mb-1 block text-xs font-semibold text-slate-500">
               Category / Illness
             </label>
             <select
@@ -256,38 +256,38 @@ export default function MedicinesSearch({
           <table className="w-full divide-y divide-slate-200">
             <thead className="bg-slate-50">
               <tr>
-                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
+                <th className="px-3 py-2 text-left text-xs font-semibold text-slate-600">
                   Brand
                 </th>
-                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
+                <th className="px-3 py-2 text-left text-xs font-semibold text-slate-600">
                   Type
                 </th>
-                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
+                <th className="px-3 py-2 text-left text-xs font-semibold text-slate-600">
                   Category
                 </th>
-                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
+                <th className="px-3 py-2 text-left text-xs font-semibold text-slate-600">
                   Class
                 </th>
-                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
+                <th className="px-3 py-2 text-left text-xs font-semibold text-slate-600">
                   Form
                 </th>
-                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
+                <th className="px-3 py-2 text-left text-xs font-semibold text-slate-600">
                   Strength / Size
                 </th>
-                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
+                <th className="px-3 py-2 text-left text-xs font-semibold text-slate-600">
                   Price
                 </th>
-                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
+                <th className="px-3 py-2 text-left text-xs font-semibold text-slate-600">
                   Stock
                 </th>
-                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
+                <th className="px-3 py-2 text-left text-xs font-semibold text-slate-600">
                   Nearest Expiry
                 </th>
-                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
+                <th className="px-3 py-2 text-left text-xs font-semibold text-slate-600">
                   Status
                 </th>
                 {isAdmin && (
-                  <th className="px-3 py-2 text-center text-xs font-semibold uppercase tracking-wide text-slate-600">
+                  <th className="px-3 py-2 text-center text-xs font-semibold text-slate-600">
                     Actions
                   </th>
                 )}
@@ -318,7 +318,7 @@ export default function MedicinesSearch({
                             className="flex items-center gap-2 text-left font-semibold text-slate-900 hover:text-emerald-700"
                             aria-expanded={isExpanded}
                           >
-                            <span className="text-xs text-emerald-700">{isExpanded ? 'v' : '>'}</span>
+                            <span aria-hidden="true" className="inline-block w-3 text-xs text-slate-500">{isExpanded ? '▾' : '▸'}</span>
                             <span>{medicine.medicine_name}</span>
                           </button>
                           {getGenericDisplay(medicine) && (
@@ -332,10 +332,10 @@ export default function MedicinesSearch({
                         </td>
                         <td className="px-3 py-2 text-sm">
                           <span className={`rounded px-1.5 py-0.5 text-xs font-semibold ${
-                            medicine.product_type === 'Medicine'
-                              ? 'bg-green-100 text-green-700'
-                              : 'bg-purple-100 text-purple-700'
-                          }`}>
+ medicine.product_type === 'Medicine'
+ ? 'bg-green-100 text-green-700'
+ : 'bg-purple-100 text-purple-700'
+ }`}>
                             {medicine.product_type}
                           </span>
                         </td>
@@ -345,10 +345,10 @@ export default function MedicinesSearch({
                         <td className="px-3 py-2 text-sm">
                           {medicine.product_type === 'Medicine' ? (
                             <span className={`rounded px-1.5 py-0.5 text-xs font-semibold ${
-                              medicine.classification === 'Generic'
-                                ? 'bg-blue-100 text-blue-700'
-                                : 'bg-purple-100 text-purple-700'
-                            }`}>
+ medicine.classification === 'Generic'
+ ? 'bg-blue-100 text-blue-700'
+ : 'bg-purple-100 text-purple-700'
+ }`}>
                               {medicine.classification}
                             </span>
                           ) : '-'}
@@ -364,7 +364,7 @@ export default function MedicinesSearch({
                             <span className="font-semibold text-emerald-700">
                               {formatCurrency(getPriceByMode(medicine as any, priceMode))}
                             </span>
-                            <span className="text-[11px] font-medium text-slate-500">
+                            <span className="whitespace-nowrap text-[11px] font-medium text-slate-500">
                               Cost: <span className="text-slate-700">{formatCurrency(medicine.cost_price)}</span>
                             </span>
                           </div>
@@ -395,10 +395,10 @@ export default function MedicinesSearch({
                         </td>
                         {isAdmin && (
                           <td className="px-3 py-2">
-                            <div className="flex items-center justify-center gap-2">
+                            <div className="flex items-center justify-end gap-1">
                               <Link
                                 href={`/medicines/edit/${medicine.id}`}
-                                className="btn-primary px-2 py-1 text-xs"
+                                className="rounded px-2 py-1 text-sm font-bold text-brand-800 hover:bg-brand-50"
                               >
                                 Edit
                               </Link>
@@ -423,13 +423,13 @@ export default function MedicinesSearch({
                                   <table className="w-full min-w-[760px] text-left text-xs">
                                     <thead className="border-b border-slate-200 text-slate-500">
                                       <tr>
-                                        <th className="px-2 py-2 font-semibold uppercase tracking-wide">Batch</th>
-                                        <th className="px-2 py-2 font-semibold uppercase tracking-wide">Supplier</th>
-                                        <th className="px-2 py-2 font-semibold uppercase tracking-wide">Expiry</th>
-                                        <th className="px-2 py-2 font-semibold uppercase tracking-wide">Remaining</th>
-                                        <th className="px-2 py-2 font-semibold uppercase tracking-wide">Received</th>
-                                        <th className="px-2 py-2 font-semibold uppercase tracking-wide">Cost</th>
-                                        <th className="px-2 py-2 font-semibold uppercase tracking-wide">Sell</th>
+                                        <th className="px-2 py-2 font-semibold">Batch</th>
+                                        <th className="px-2 py-2 font-semibold">Supplier</th>
+                                        <th className="px-2 py-2 font-semibold">Expiry</th>
+                                        <th className="px-2 py-2 font-semibold">Remaining</th>
+                                        <th className="px-2 py-2 font-semibold">Received</th>
+                                        <th className="px-2 py-2 font-semibold">Cost</th>
+                                        <th className="px-2 py-2 font-semibold">Sell</th>
                                       </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100">
@@ -496,18 +496,18 @@ export default function MedicinesSearch({
 
                   <div className="mb-2 flex flex-wrap gap-1">
                     <span className={`rounded px-1.5 py-0.5 text-xs font-semibold ${
-                      medicine.product_type === 'Medicine'
-                        ? 'bg-green-100 text-green-700'
-                        : 'bg-purple-100 text-purple-700'
-                    }`}>
+ medicine.product_type === 'Medicine'
+ ? 'bg-green-100 text-green-700'
+ : 'bg-purple-100 text-purple-700'
+ }`}>
                       {medicine.product_type}
                     </span>
                     {medicine.product_type === 'Medicine' && (
                       <span className={`rounded px-1.5 py-0.5 text-xs font-semibold ${
-                        medicine.classification === 'Generic'
-                          ? 'bg-blue-100 text-blue-700'
-                          : 'bg-purple-100 text-purple-700'
-                      }`}>
+ medicine.classification === 'Generic'
+ ? 'bg-blue-100 text-blue-700'
+ : 'bg-purple-100 text-purple-700'
+ }`}>
                         {medicine.classification}
                       </span>
                     )}
@@ -564,7 +564,7 @@ export default function MedicinesSearch({
                     <div className="flex gap-2">
                       <Link
                         href={`/medicines/edit/${medicine.id}`}
-                        className="btn-primary flex-1 px-3 py-2 text-xs"
+                        className="btn-secondary flex-1"
                       >
                         Edit
                       </Link>
@@ -572,7 +572,7 @@ export default function MedicinesSearch({
                         id={medicine.id}
                         medicineName={medicine.medicine_name}
                         onDelete={onUpdate}
-                        className="btn-danger flex-1 px-3 py-2 text-xs"
+                        className="btn-secondary flex-1 text-red-700 hover:bg-red-50"
                       />
                     </div>
                   )}
