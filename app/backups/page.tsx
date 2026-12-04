@@ -110,11 +110,11 @@ export default function BackupsPage() {
         <>
           <div className="grid gap-3 lg:grid-cols-3">
             <div className="card p-4 lg:col-span-2">
-              <p className="text-xs font-semibold text-slate-500">Backup Folder</p>
+              <p className="text-xs font-semibold text-slate-500">Backup folder</p>
               <p className="mt-2 break-all text-sm font-medium text-slate-900">{status.backupDir}</p>
             </div>
             <div className="card p-4">
-              <p className="text-xs font-semibold text-slate-500">Latest Backup File</p>
+              <p className="text-xs font-semibold text-slate-500">Latest backup file</p>
               {status.latestFile ? (
                 <>
                   <p className="mt-2 text-sm font-semibold text-slate-900">{status.latestFile.name}</p>
@@ -129,7 +129,7 @@ export default function BackupsPage() {
           </div>
 
           <div className="card p-4">
-            <h2 className="text-base font-semibold text-slate-900">Latest Backup Run</h2>
+            <h2 className="text-base font-semibold text-slate-900">Latest backup run</h2>
             {status.latestRun ? (
               <div className="mt-3 text-sm text-slate-700">
                 <p>Status: <span className="font-semibold text-slate-900">{status.latestRun.status}</span></p>
@@ -148,7 +148,7 @@ export default function BackupsPage() {
 
           <div className="card overflow-hidden">
             <div className="border-b border-slate-200 px-4 py-3">
-              <h2 className="text-base font-semibold text-slate-900">Backup Files</h2>
+              <h2 className="text-base font-semibold text-slate-900">Backup files</h2>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[520px] text-left text-sm">

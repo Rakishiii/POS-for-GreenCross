@@ -38,5 +38,5 @@ export function describeMedicineFilters(searchParams: URLSearchParams) {
     const value = searchParams.get(param)?.trim()
     if (value && value !== 'All') parts.push(`${label}: ${value}`)
   }
-  return parts.length > 0 ? parts.join(' · ') : 'All active products'
+  return parts.length > 0 ? parts.join(', ') : 'All active products'
 }

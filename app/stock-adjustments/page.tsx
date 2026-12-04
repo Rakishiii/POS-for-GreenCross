@@ -248,10 +248,6 @@ export default function StockAdjustmentsPage() {
         <PrintReportLink href="/print/stock-adjustments" label="Print adjustments" />
       </div>
 
-      <div className="card border-emerald-200 bg-emerald-50/60 p-3">
-        <p className="text-sm font-semibold text-emerald-900">Manager/Admin mode enabled</p>
-      </div>
-
       {message && (
         <div
           className={`rounded-lg border px-4 py-3 text-sm font-medium ${
@@ -383,19 +379,19 @@ export default function StockAdjustmentsPage() {
             <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
               <div className="grid gap-3 sm:grid-cols-3">
                 <div>
-                  <p className="text-xs font-semibold text-slate-500">Batch Count</p>
+                  <p className="text-xs font-semibold text-slate-500">Batch count</p>
                   <p className="mt-1 font-semibold text-slate-900">
                     {selectedBatch ? `${selectedBatch.quantity_remaining} -> ${previewNewBatchQuantity ?? '-'}` : '-'}
                   </p>
                 </div>
                 <div>
-                  <p className="text-xs font-semibold text-slate-500">Medicine Stock</p>
+                  <p className="text-xs font-semibold text-slate-500">Product stock</p>
                   <p className="mt-1 font-semibold text-slate-900">
                     {selectedMedicine ? `${selectedMedicine.quantity_in_stock} -> ${previewMedicineStock ?? '-'}` : '-'}
                   </p>
                 </div>
                 <div>
-                  <p className="text-xs font-semibold text-slate-500">Received Limit</p>
+                  <p className="text-xs font-semibold text-slate-500">Received limit</p>
                   <p className="mt-1 font-semibold text-slate-900">{selectedBatch?.quantity_received ?? '-'}</p>
                 </div>
               </div>
@@ -423,7 +419,7 @@ export default function StockAdjustmentsPage() {
 
           <div className="card overflow-hidden">
             <div className="border-b border-slate-200 px-4 py-3">
-              <h2 className="text-base font-semibold text-slate-900">Recent Adjustments</h2>
+              <h2 className="text-base font-semibold text-slate-900">Recent adjustments</h2>
             </div>
             <div className="max-h-[620px] overflow-y-auto">
               {adjustments.length === 0 ? (

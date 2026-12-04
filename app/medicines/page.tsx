@@ -22,10 +22,10 @@ export default function MedicinesPage() {
         {canManage ? (
           <div className="flex flex-col gap-2 sm:flex-row">
             <Link href="/medicines/add" className="btn-primary">
-              + Add Product
+              Add product
             </Link>
-            <Link href="/medicines/add-batch" className="btn btn-secondary">
-              + Add Batch
+            <Link href="/medicines/add-batch" className="btn-secondary">
+              Add batch
             </Link>
           </div>
         ) : null}
@@ -42,17 +42,17 @@ export default function MedicinesPage() {
         </div>
       )}
 
-      <div className="card p-4">
-        <h2 className="mb-3 font-semibold text-slate-900">Quick Tips</h2>
-        <ul className="space-y-2 text-sm text-slate-700">
-          <li>• Use <strong>Inventory</strong> tab to search and check stock levels</li>
-          <li>• Click <strong>Add Product</strong> to add new products to the system</li>
-          <li>• Click <strong>Add Batch</strong> when new stock arrives from a supplier. It updates stock, expiry, and live prices for the existing medicine.</li>
-          <li>• Select from dropdowns (Category, Form, Strength) for consistency</li>
-          <li>• Use "Other" option for uncommon values</li>
-          <li>• All fields marked with * are required</li>
-        </ul>
+      <div className="grid gap-4 md:grid-cols-2">
+        <section className="card p-5">
+          <h2>A product the store has never sold</h2>
+          <p className="mt-1 text-slate-600">Use <strong>Add product</strong>. Enter its name, generic name, form and strength, then the first delivery's prices, quantity and expiry date.</p>
+        </section>
+        <section className="card p-5">
+          <h2>A new delivery of something you already sell</h2>
+          <p className="mt-1 text-slate-600">Use <strong>Add batch</strong>. Each delivery keeps its own expiry date and prices, and the earliest-expiring stock is sold first.</p>
+        </section>
       </div>
+      <p className="mt-4 text-sm text-slate-500">To look up stock and prices, use Inventory.</p>
     </div>
   )
 }

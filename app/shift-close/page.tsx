@@ -188,11 +188,11 @@ export default function ShiftClosePage() {
         <>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <div className="dash-stat-card p-4">
-              <p className="text-xs font-semibold text-slate-500">Cash Expected</p>
+              <p className="text-xs font-semibold text-slate-500">Cash expected</p>
               <p className="mt-1 text-2xl font-bold text-slate-900">{formatCurrency(summary.cashExpected)}</p>
             </div>
             <div className="dash-stat-card p-4">
-              <p className="text-xs font-semibold text-slate-500">Non-Cash</p>
+              <p className="text-xs font-semibold text-slate-500">Non-cash</p>
               <p className="mt-1 text-2xl font-bold text-slate-900">{formatCurrency(summary.nonCashTotal)}</p>
             </div>
             <div className="dash-stat-card p-4">
@@ -200,7 +200,7 @@ export default function ShiftClosePage() {
               <p className="mt-1 text-2xl font-bold text-slate-900">{summary.transactionCount}</p>
             </div>
             <div className="dash-stat-card p-4">
-              <p className="text-xs font-semibold text-slate-500">Voided Sales</p>
+              <p className="text-xs font-semibold text-slate-500">Voided sales</p>
               <p className="mt-1 text-2xl font-bold text-red-700">{formatCurrency(summary.voidedSales)}</p>
               <p className="mt-1 text-xs text-slate-500">{plural(summary.voidedCount, 'voided sale')}</p>
             </div>
@@ -208,7 +208,7 @@ export default function ShiftClosePage() {
 
           <div className="grid gap-4 lg:grid-cols-2">
             <div className="card p-4">
-              <h2 className="text-base font-semibold text-slate-900">Close Drawer</h2>
+              <h2 className="text-base font-semibold text-slate-900">Close drawer</h2>
               <label className="mt-3 block text-sm font-semibold text-slate-800">
                 Cash counted
                 <input
@@ -252,7 +252,7 @@ export default function ShiftClosePage() {
             </div>
 
             <div className="card p-4">
-              <h2 className="text-base font-semibold text-slate-900">Profit Snapshot</h2>
+              <h2 className="text-base font-semibold text-slate-900">Profit</h2>
               <div className="mt-3 space-y-2 text-sm">
                 <div className="flex justify-between"><span>Total sales</span><span>{formatCurrency(summary.totalSales)}</span></div>
                 <div className="flex justify-between"><span>Discounts</span><span>{formatCurrency(summary.totalDiscounts)}</span></div>
@@ -273,7 +273,7 @@ export default function ShiftClosePage() {
             <div className="border-b border-slate-200 px-4 py-3">
               <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <h2 className="text-base font-semibold text-slate-900">Close History</h2>
+                  <h2 className="text-base font-semibold text-slate-900">Earlier closes</h2>
                   <p className="text-xs text-slate-500">
                     Saved drawer comparisons for {new Date(`${summary.date}T00:00:00`).toLocaleDateString('en-PH')}
                   </p>

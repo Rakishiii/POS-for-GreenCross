@@ -141,7 +141,7 @@ export default function ReportsPage() {
         <>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <div className="dash-stat-card p-4">
-              <p className="text-xs font-semibold text-slate-500">Total Sales</p>
+              <p className="text-xs font-semibold text-slate-500">Total sales</p>
               <p className="mt-1 text-2xl font-bold text-slate-900">{formatCurrency(report.totalSales)}</p>
               <p className="mt-1 text-xs text-slate-500">{plural(report.completedTransactions, 'completed sale')}</p>
             </div>
@@ -150,11 +150,11 @@ export default function ReportsPage() {
               <p className="mt-1 text-2xl font-bold text-slate-900">{formatCurrency(report.cashSales)}</p>
             </div>
             <div className="dash-stat-card p-4">
-              <p className="text-xs font-semibold text-slate-500">Non-Cash</p>
+              <p className="text-xs font-semibold text-slate-500">Non-cash</p>
               <p className="mt-1 text-2xl font-bold text-slate-900">{formatCurrency(report.nonCashSales)}</p>
             </div>
             <div className="dash-stat-card p-4">
-              <p className="text-xs font-semibold text-slate-500">Voided Sales</p>
+              <p className="text-xs font-semibold text-slate-500">Voided sales</p>
               <p className="mt-1 text-2xl font-bold text-red-700">{formatCurrency(report.voidedSales)}</p>
               <p className="mt-1 text-xs text-slate-500">{plural(report.voidedTransactions, 'voided sale')}</p>
             </div>
@@ -163,11 +163,11 @@ export default function ReportsPage() {
               <p className="mt-1 text-2xl font-bold text-slate-900">{formatCurrency(report.totalDiscounts)}</p>
             </div>
             <div className="dash-stat-card p-4">
-              <p className="text-xs font-semibold text-slate-500">Cost of Goods</p>
+              <p className="text-xs font-semibold text-slate-500">Cost of goods</p>
               <p className="mt-1 text-2xl font-bold text-slate-900">{formatCurrency(report.costOfGoods)}</p>
             </div>
             <div className="dash-stat-card p-4 sm:col-span-2">
-              <p className="text-xs font-semibold text-slate-500">Gross Profit</p>
+              <p className="text-xs font-semibold text-slate-500">Gross profit</p>
               <p className="mt-1 text-2xl font-bold text-slate-900">{formatCurrency(report.grossProfit)}</p>
               <p className="mt-1 text-xs text-slate-500">Sales minus recorded cost at time of sale</p>
             </div>
@@ -175,7 +175,7 @@ export default function ReportsPage() {
 
           <div className="card overflow-hidden">
             <div className="border-b border-slate-200 px-4 py-3">
-              <h2 className="text-base font-semibold text-slate-900">Top Medicines Sold</h2>
+              <h2 className="text-base font-semibold text-slate-900">Top sellers</h2>
               <p className="mt-1 text-xs text-slate-500">{report.monthLabel}</p>
             </div>
             <div className="overflow-x-auto">
@@ -209,7 +209,7 @@ export default function ReportsPage() {
           {currentUser.role === 'Admin' && (
             <div className="card flex flex-col gap-3 border-blue-200 bg-blue-50/50 p-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h2 className="text-base font-semibold text-slate-900">Monthly Archive</h2>
+                <h2 className="text-base font-semibold text-slate-900">Monthly archive</h2>
                 <p className="mt-1 text-sm text-slate-600">
                   Export a compressed copy to the Backups folder. Live sales and audit records remain unchanged.
                 </p>

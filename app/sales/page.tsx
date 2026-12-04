@@ -299,7 +299,7 @@ export default function SalesPage() {
               onClick={() => selectPreset(value)}
               className={`rounded-md px-3 py-1.5 text-sm font-semibold transition ${
  preset === value
- ? 'bg-emerald-600 text-white'
+ ? 'bg-brand-700 text-white'
  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
  }`}
             >
@@ -362,12 +362,10 @@ export default function SalesPage() {
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="text-xs text-slate-500">
-                      Receipt #{String(sale.id).padStart(6, '0')} · {formatDateTime(sale.createdAt)}
+                      Receipt #{String(sale.id).padStart(6, '0')}, {formatDateTime(sale.createdAt)}
                     </p>
                     {isVoided && (
-                      <span className="rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-semibold text-white">
-                        VOIDED
-                      </span>
+                      <span className="badge-status bg-red-100 text-red-800">Voided</span>
                     )}
                   </div>
                   <p className={`mt-1 text-lg font-semibold ${isVoided ? 'text-red-700 line-through' : 'text-emerald-700'}`}>
@@ -483,22 +481,15 @@ export default function SalesPage() {
               <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
                 <span>Payment: {sale.paymentMethod}</span>
                 {sale.customerName && <span>Customer: {sale.customerName}</span>}
-                <span>Pharmacist: {sale.pharmacistName}</span>
+                <span>Sold by: {sale.pharmacistName}</span>
                 {sale.prescriptionReference && (
-                  <span className="font-medium text-blue-700">
+                  <span className="font-medium text-slate-700">
                     Rx: {sale.prescriptionReference}
                     {sale.prescriptionPatient ? ` (${sale.prescriptionPatient})` : ''}
                   </span>
                 )}
                 {sale.discountAmount > 0 && (
-                  <span className="font-medium text-emerald-700">
-                    Global discount: {formatCurrency(sale.discountAmount)}
-                  </span>
-                )}
-                {sale.discountAmount > 0 && (
-                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 font-medium text-emerald-800">
-                    Globally discounted
-                  </span>
+                  <span className="font-bold text-brand-800">Discount: {formatCurrency(sale.discountAmount)}</span>
                 )}
               </div>
             </div>

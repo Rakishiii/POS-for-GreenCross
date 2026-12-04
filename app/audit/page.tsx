@@ -229,11 +229,7 @@ export default function AuditLogPage() {
             Sign in as Manager or Admin to delete audit logs.
           </p>
         </div>
-      ) : (
-        <div className="card mb-4 border-emerald-200 bg-emerald-50/60 p-3">
-          <p className="text-sm font-semibold text-emerald-900">Manager/Admin mode enabled</p>
-        </div>
-      )}
+      ) : null}
 
       {message && (
         <div
