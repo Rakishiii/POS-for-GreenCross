@@ -281,10 +281,21 @@ Then start the POS with `start-pharmacy.bat`. Medicines, batches, sales and acco
 
 ## Online demo page
 
-The `docs` folder holds a stand-alone demo page (`docs/index.html`) for showing the system to others.
-It uses made-up products and runs entirely in the visitor's browser: no server, no login, and it never
-touches the store database. To publish it free with GitHub Pages: repository **Settings > Pages**,
-Source **Deploy from a branch**, Branch **main**, folder **/docs**, then **Save**.
+The `docs` folder holds a working copy of the POS for showing the system to others:
+https://rakishiii.github.io/POS-for-GreenCross/
+
+It looks and works like the real app (sidebar, Point of Sale, receipts, sales history, inventory,
+add product, stock adjustment, reports and the admin pages) but uses made-up products, sales and staff.
+It runs entirely in the visitor's browser: no server, and it never touches the store database. Each
+visitor's changes stay in their own browser, and **Reset demo** puts the sample data back. The login
+page lists a demo account for each role.
+
+- Pages and sample data: `docs/js/*.js` and `docs/data.js`
+- Styles: built from the app's own `app/globals.css` and Tailwind config. After changing the demo or the
+  app's styles, run `node scripts/build-demo-css.mjs` to rebuild `docs/assets/app.css`.
+
+To publish it free with GitHub Pages: repository **Settings > Pages**, Source **Deploy from a branch**,
+Branch **main**, folder **/docs**, then **Save**.
 
 ## Environment Variables
 
