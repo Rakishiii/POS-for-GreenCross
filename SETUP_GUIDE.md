@@ -205,13 +205,18 @@ npx tsx prisma/seed.ts
 
 ### Backup Database
 ```bash
-cp prisma/dev.db prisma/dev.db.backup
+npm run backup:today
 ```
+Saves a complete snapshot to `backups/dev-YYYY-MM-DD.sqlite.gz` (safe while the POS is running).
+Do not copy `prisma/dev.db` by hand while the server runs: in WAL mode the newest sales may
+still be in `prisma/dev.db-wal`.
 
 ### Restore Database
-```bash
-cp prisma/dev.db.backup prisma/dev.db
-```
+1. Stop the POS (`stop-pharmacy.bat`).
+2. Unzip the backup (e.g. with 7-Zip) to get `dev-YYYY-MM-DD.sqlite`.
+3. Delete `prisma/dev.db-wal` and `prisma/dev.db-shm` if they exist.
+4. Replace `prisma/dev.db` with the unzipped file (rename it to `dev.db`).
+5. Start the POS again.
 
 ### Database Location
 - File: `prisma/dev.db`

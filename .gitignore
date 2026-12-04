@@ -18,6 +18,8 @@
 /backups/
 /prisma/dev.db
 /prisma/dev.db-journal
+/prisma/dev.db-wal
+/prisma/dev.db-shm
 *.sqlite
 dev.db
 

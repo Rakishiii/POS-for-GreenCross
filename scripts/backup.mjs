@@ -35,60 +35,33 @@ async function main(){
     // ensure backups dir
     fs.mkdirSync(BACKUP_DIR, { recursive: true });
 
-    // export today's sales (try common datetime fields then fallback)
+    // export today's sales with their items
     console.log(`[backup] ${new Date().toISOString()} — Exporting today's sales...`);
-    let sales = [];
-    try{
-      // try the schema's `sale_date` (common in this project)
-      sales = await prisma.sale.findMany({ where: { sale_date: { gte: start, lt: end } } });
-    }catch(e1){
-      try{
-        // fallback to `createdAt` if available
-        sales = await prisma.sale.findMany({ where: { createdAt: { gte: start, lt: end } } });
-      }catch(e2){
-        try{
-          // model name might differ (e.g. Transaction) — try that model by sale_date then createdAt
-          sales = await prisma.transaction.findMany({ where: { sale_date: { gte: start, lt: end } } });
-        }catch(e3){
-          try{
-            sales = await prisma.transaction.findMany({ where: { createdAt: { gte: start, lt: end } } });
-          }catch(e4){
-            // last-resort: fetch all sales and filter in JS by any date-like field
-            console.warn('[backup] field-based query failed, fetching all sales and filtering in JS');
-            const all = await prisma.sale.findMany();
-            sales = all.filter(s => {
-              const d = s.sale_date ?? s.createdAt ?? s.saleDate ?? s.date ?? s.sale_time ?? s.timestamp;
-              if (!d) return false;
-              const t = new Date(d);
-              return t >= start && t < end;
-            });
-          }
-        }
-      }
-    }
+    const sales = await prisma.sale.findMany({
+      where: { sale_date: { gte: start, lt: end } },
+      include: { items: true },
+    });
 
     const salesPath = path.join(BACKUP_DIR, `sales-${backupDate}.json`);
     fs.writeFileSync(salesPath, JSON.stringify({ generatedAt: new Date(), count: sales.length, sales }, null, 2));
     console.log(`[backup] ${new Date().toISOString()} — Exported ${sales.length} sale(s) → ${path.relative(process.cwd(), salesPath)}`);
 
-    // copy sqlite DB if exists
-    const dbSrc = path.join(process.cwd(), 'prisma', 'dev.db');
-    if (fs.existsSync(dbSrc)){
-      console.log(`[backup] ${new Date().toISOString()} — Copying database...`);
-      const dbDst = path.join(BACKUP_DIR, `dev-${backupDate}.sqlite`);
-      fs.copyFileSync(dbSrc, dbDst);
-      console.log(`[backup] ${new Date().toISOString()} — Copied database → ${path.relative(process.cwd(), dbDst)}`);
-
-      // gzip the DB copy
-      try{
-        const gz = await gzipFile(dbDst);
-        console.log(`[backup] ${new Date().toISOString()} — Compressed → ${path.relative(process.cwd(), gz)}`);
-        // optionally remove the uncompressed copy to save space
-        try { fs.unlinkSync(dbDst); } catch {} // ignore
-      }catch(e){ console.warn('[backup] compression failed:', e.message); }
-    } else {
-      console.warn('[backup] prisma/dev.db not found — skipping DB copy');
+    // Snapshot the database with SQLite's own VACUUM INTO. Unlike copying dev.db, this
+    // always includes the newest sales (in WAL mode they may still be in dev.db-wal)
+    // and is safe while the POS is running.
+    console.log(`[backup] ${new Date().toISOString()} — Saving database snapshot...`);
+    const dbDst = path.join(BACKUP_DIR, `dev-${backupDate}.sqlite`);
+    for (const old of [dbDst, dbDst + '.gz']) {
+      try { fs.unlinkSync(old); } catch {} // replace today's earlier backup
     }
+    await prisma.$executeRawUnsafe(`VACUUM INTO '${dbDst.replace(/'/g, "''")}'`);
+    console.log(`[backup] ${new Date().toISOString()} — Saved database → ${path.relative(process.cwd(), dbDst)}`);
+
+    try{
+      const gz = await gzipFile(dbDst);
+      console.log(`[backup] ${new Date().toISOString()} — Compressed → ${path.relative(process.cwd(), gz)}`);
+      try { fs.unlinkSync(dbDst); } catch {}
+    }catch(e){ console.warn('[backup] compression failed:', e.message); }
 
     // gzip the sales JSON
     try{
