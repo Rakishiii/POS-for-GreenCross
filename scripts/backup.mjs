@@ -4,9 +4,12 @@ import zlib from 'zlib';
 import { pipeline } from 'stream/promises';
 import { PrismaClient } from '@prisma/client';
 
+// Read settings such as BACKUP_RETENTION_DAYS from .env (existing variables win).
+try { process.loadEnvFile('.env'); } catch {}
+
 const prisma = new PrismaClient();
 const BACKUP_DIR = process.env.BACKUP_DIR ? path.resolve(process.env.BACKUP_DIR) : path.join(process.cwd(), 'backups');
-const RETENTION_DAYS = Number(process.env.BACKUP_RETENTION_DAYS || 21);
+const RETENTION_DAYS = Number(process.env.BACKUP_RETENTION_DAYS || 90);
 const RECORD_BACKUP_RUN = process.env.BACKUP_SKIP_RUN_RECORD !== '1';
 
 function localDateKey(d) {
