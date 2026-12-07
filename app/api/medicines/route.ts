@@ -77,9 +77,18 @@ export async function GET(request: NextRequest) {
       })
     }
 
-    // Stock Adjustment also lists emptied (archived) batches so a mistaken zero can be corrected.
+    // Stock Adjustment also lists recently emptied (archived) batches so a mistaken zero can be corrected.
+    // shortcut: a deleted empty batch looks the same as a sold-out one; the 30-day window limits both
+    // that and list growth. Add a "deleted" flag on Batch if deleted batches must never come back.
+    const emptiedSince = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
     const include = searchParams.get('includeEmptyBatches') === '1'
-      ? { ...medicineInclude, batches: { ...medicineInclude.batches, where: { OR: [{ is_active: true }, { quantity_remaining: 0 }] } } }
+      ? {
+          ...medicineInclude,
+          batches: {
+            ...medicineInclude.batches,
+            where: { OR: [{ is_active: true }, { quantity_remaining: 0, updated_at: { gte: emptiedSince } }] },
+          },
+        }
       : medicineInclude
     const medicines = await prisma.medicine.findMany({
       where: { is_active: true },
