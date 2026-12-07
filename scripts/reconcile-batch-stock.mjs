@@ -9,7 +9,25 @@ function sumBatchRemaining(batches) {
 async function reconcileMedicine(tx, medicine) {
   const batches = medicine.batches
   if (batches.length === 0) {
-    return { adjusted: 0, skipped: medicine.quantity_in_stock > 0 ? 1 : 0 }
+    if (medicine.quantity_in_stock <= 0) return { adjusted: 0, created: 0 }
+
+    // POS only sells from batches, so give the stock a batch (same shape as product edit's AUTO batch).
+    await tx.batch.create({
+      data: {
+        medicine_id: medicine.id,
+        batch_number: `AUTO-${medicine.id}`,
+        expiry_date: medicine.expiry_date,
+        supplier_id: medicine.supplier_id,
+        cost_price: medicine.cost_price,
+        wholesaler_price: medicine.wholesaler_price,
+        reseller_price: medicine.reseller_price,
+        selling_price: medicine.selling_price,
+        quantity_received: medicine.quantity_in_stock,
+        quantity_remaining: medicine.quantity_in_stock,
+        notes: 'Auto-created by reconcile-batch-stock',
+      },
+    })
+    return { adjusted: medicine.quantity_in_stock, created: 1 }
   }
 
   const batchTotal = sumBatchRemaining(batches)
@@ -57,6 +75,19 @@ async function reconcileMedicine(tx, medicine) {
       delta -= restore
       adjusted += restore
     }
+
+    // Old product-edit code raised the product total without touching batches, so
+    // there may be no "received" room left; trust the product total and grow the first batch.
+    if (delta > 0) {
+      await tx.batch.update({
+        where: { id: batches[0].id },
+        data: {
+          quantity_remaining: { increment: delta },
+          quantity_received: { increment: delta },
+        },
+      })
+      adjusted += delta
+    }
   }
 
   const nearestBatch = batches[0]
@@ -71,7 +102,7 @@ async function reconcileMedicine(tx, medicine) {
     })
   }
 
-  return { adjusted, skipped: 0 }
+  return { adjusted, created: 0 }
 }
 
 async function main() {
@@ -98,7 +129,7 @@ async function main() {
 
   let medicinesAdjusted = 0
   let totalUnitsAdjusted = 0
-  let medicinesSkipped = 0
+  let batchesCreated = 0
 
   await prisma.$transaction(async (tx) => {
     for (const medicine of medicines) {
@@ -107,12 +138,12 @@ async function main() {
         medicinesAdjusted += 1
         totalUnitsAdjusted += result.adjusted
       }
-      medicinesSkipped += result.skipped
+      batchesCreated += result.created
     }
   })
 
   console.log(
-    `[reconcile-batch-stock] Done. Medicines adjusted: ${medicinesAdjusted}, units adjusted: ${totalUnitsAdjusted}, medicines skipped without batches: ${medicinesSkipped}`
+    `[reconcile-batch-stock] Done. Medicines adjusted: ${medicinesAdjusted}, units adjusted: ${totalUnitsAdjusted}, batches created for stock with no batch: ${batchesCreated}`
   )
 
   await prisma.$disconnect()

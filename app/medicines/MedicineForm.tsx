@@ -796,8 +796,15 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
               placeholder="Current stock"
               defaultValue={medicine?.quantity_in_stock}
               required
-              className="input-field"
+              readOnly={Boolean(medicine)}
+              aria-describedby={medicine ? 'quantity-in-stock-help' : undefined}
+              className={`input-field ${medicine ? 'cursor-not-allowed bg-slate-100 text-slate-600' : ''}`}
             />
+            {medicine && (
+              <p id="quantity-in-stock-help" className="mt-1 text-xs text-slate-600">
+                To change stock, use Add Batch or Stock Adjustment.
+              </p>
+            )}
           </div>
 
           <div>

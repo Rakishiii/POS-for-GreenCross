@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/prisma'
-import { syncMedicineFromBatches } from '@/lib/batch-stock'
+import { StockError, syncMedicineFromBatches } from '@/lib/batch-stock'
 import { getAuditActorLabel } from '@/lib/audit'
 import { MAX_STOCK_QUANTITY, parseIntegerInRange, sanitizeString } from '@/lib/validation'
 import { requireManager } from '@/lib/server-auth'
@@ -119,64 +119,71 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Selected batch does not belong to the selected medicine.' }, { status: 400 })
     }
 
-    const oldBatchQuantity = existingBatch.quantity_remaining
-    const oldMedicineStock = existingBatch.medicine.quantity_in_stock
-    let newBatchQuantity: number
+    let requestedChange = 0
+    let requestedCount = 0
 
     if (adjustmentType === 'ADJUST') {
       const parsedChange = parseQuantityChange(body?.quantity_change)
       if ('error' in parsedChange) {
         return NextResponse.json({ error: parsedChange.error }, { status: 400 })
       }
-      newBatchQuantity = oldBatchQuantity + parsedChange.value
+      requestedChange = parsedChange.value
     } else {
       const parsedQuantity = parseIntegerInRange(body?.new_batch_quantity, 'New batch quantity')
       if ('error' in parsedQuantity) {
         return NextResponse.json({ error: parsedQuantity.error }, { status: 400 })
       }
-      newBatchQuantity = parsedQuantity.value
-    }
-
-    if (newBatchQuantity < 0) {
-      return NextResponse.json({ error: 'Adjusted quantity cannot be below zero.' }, { status: 400 })
-    }
-
-    if (newBatchQuantity > existingBatch.quantity_received) {
-      return NextResponse.json(
-        {
-          error: 'Adjusted remaining quantity cannot be greater than quantity received. Use Add Batch for newly received stock, or edit the batch received quantity first.',
-        },
-        { status: 400 }
-      )
-    }
-
-    if (newBatchQuantity === oldBatchQuantity) {
-      return NextResponse.json({ error: 'No stock quantity change was entered.' }, { status: 400 })
-    }
-
-    const otherActiveQuantity = await prisma.batch.aggregate({
-      where: {
-        medicine_id: medicineId.value,
-        is_active: true,
-        id: { not: batchId.value },
-      },
-      _sum: { quantity_remaining: true },
-    })
-    const nextTotalStock = (otherActiveQuantity._sum.quantity_remaining || 0) + (newBatchQuantity > 0 ? newBatchQuantity : 0)
-
-    if (nextTotalStock > MAX_STOCK_QUANTITY) {
-      return NextResponse.json(
-        {
-          error: `Total stock would become ${nextTotalStock.toLocaleString()}, above the ${MAX_STOCK_QUANTITY.toLocaleString()} limit.`,
-        },
-        { status: 400 }
-      )
+      requestedCount = parsedQuantity.value
     }
 
     const actorLabel = getAuditActorLabel(request)
-    const quantityChange = newBatchQuantity - oldBatchQuantity
 
+    // Quantities are read inside the transaction so a sale made on another terminal
+    // in the meantime is counted instead of being overwritten.
     const result = await prisma.$transaction(async (tx) => {
+      const batch = await tx.batch.findUnique({
+        where: { id: batchId.value },
+        select: { quantity_remaining: true, quantity_received: true },
+      })
+      const medicine = await tx.medicine.findUnique({
+        where: { id: medicineId.value },
+        select: { quantity_in_stock: true },
+      })
+      if (!batch || !medicine) throw new StockError('Batch not found for an active medicine.')
+
+      const oldBatchQuantity = batch.quantity_remaining
+      const oldMedicineStock = medicine.quantity_in_stock
+      const newBatchQuantity = adjustmentType === 'ADJUST' ? oldBatchQuantity + requestedChange : requestedCount
+
+      if (newBatchQuantity < 0) {
+        throw new StockError('Adjusted quantity cannot be below zero.')
+      }
+      if (newBatchQuantity > batch.quantity_received) {
+        throw new StockError(
+          'Adjusted remaining quantity cannot be greater than quantity received. Use Add Batch for newly received stock, or edit the batch received quantity first.'
+        )
+      }
+      if (newBatchQuantity === oldBatchQuantity) {
+        throw new StockError('No stock quantity change was entered.')
+      }
+
+      const otherActiveQuantity = await tx.batch.aggregate({
+        where: {
+          medicine_id: medicineId.value,
+          is_active: true,
+          id: { not: batchId.value },
+        },
+        _sum: { quantity_remaining: true },
+      })
+      const nextTotalStock = (otherActiveQuantity._sum.quantity_remaining || 0) + newBatchQuantity
+      if (nextTotalStock > MAX_STOCK_QUANTITY) {
+        throw new StockError(
+          `Total stock would become ${nextTotalStock.toLocaleString()}, above the ${MAX_STOCK_QUANTITY.toLocaleString()} limit.`
+        )
+      }
+
+      const quantityChange = newBatchQuantity - oldBatchQuantity
+
       const savedBatch = await tx.batch.update({
         where: { id: batchId.value },
         data: {
@@ -234,6 +241,9 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ success: true, ...result })
   } catch (error) {
+    if (error instanceof StockError) {
+      return NextResponse.json({ error: error.message }, { status: 400 })
+    }
     console.error('Error creating stock adjustment:', error)
     const message = error instanceof Error ? error.message : 'Failed to create stock adjustment'
     return NextResponse.json({ error: message }, { status: 500 })

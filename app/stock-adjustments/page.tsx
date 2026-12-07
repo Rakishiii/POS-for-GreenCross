@@ -103,7 +103,7 @@ export default function StockAdjustmentsPage() {
     if (!options.keepMessage) setMessage('')
     try {
       const [medicinesResponse, adjustmentsResponse] = await Promise.all([
-        fetch('/api/medicines', { cache: 'no-store' }),
+        fetch('/api/medicines?includeEmptyBatches=1', { cache: 'no-store' }),
         fetch('/api/stock-adjustments', {
           cache: 'no-store',
         }),
@@ -127,8 +127,8 @@ export default function StockAdjustmentsPage() {
 
       if (nextMedicine) {
         const nextBatch =
-          (nextMedicine.batches ?? []).find((batch) => String(batch.id) === selectedBatchId && batch.is_active !== false) ??
-          (nextMedicine.batches ?? []).find((batch) => batch.is_active !== false)
+          (nextMedicine.batches ?? []).find((batch) => String(batch.id) === selectedBatchId) ??
+          (nextMedicine.batches ?? []).find((batch) => batch.is_active !== false) ?? nextMedicine.batches?.[0]
 
         setSelectedMedicineId(String(nextMedicine.id))
         setSelectedBatchId(nextBatch ? String(nextBatch.id) : '')
@@ -144,7 +144,7 @@ export default function StockAdjustmentsPage() {
 
   function selectMedicine(medicine: Medicine) {
     setSelectedMedicineId(String(medicine.id))
-    const firstBatch = (medicine.batches ?? []).find((batch) => batch.is_active !== false)
+    const firstBatch = (medicine.batches ?? []).find((batch) => batch.is_active !== false) ?? medicine.batches?.[0]
     setSelectedBatchId(firstBatch ? String(firstBatch.id) : '')
     setNewBatchQuantity(firstBatch ? String(firstBatch.quantity_remaining) : '')
     setQuantityChange('')
@@ -156,7 +156,7 @@ export default function StockAdjustmentsPage() {
   )
 
   const activeBatches = useMemo(
-    () => (selectedMedicine?.batches ?? []).filter((batch) => batch.is_active !== false),
+    () => selectedMedicine?.batches ?? [],
     [selectedMedicine]
   )
 
@@ -301,7 +301,7 @@ export default function StockAdjustmentsPage() {
                   <option value="">Select batch</option>
                   {activeBatches.map((batch) => (
                     <option key={batch.id} value={batch.id}>
-                      Batch #{batch.batch_number} | Qty {batch.quantity_remaining}/{batch.quantity_received} | Exp {formatDate(batch.expiry_date)}
+                      Batch #{batch.batch_number} | Qty {batch.quantity_remaining}/{batch.quantity_received} | Exp {formatDate(batch.expiry_date)}{batch.is_active === false ? ' | Empty (closed)' : ''}
                     </option>
                   ))}
                 </select>
@@ -309,7 +309,7 @@ export default function StockAdjustmentsPage() {
 
               {selectedMedicine && activeBatches.length === 0 && (
                 <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-800 lg:col-span-2">
-                  No active batches for this medicine.
+                  No batches for this medicine.
                 </div>
               )}
 

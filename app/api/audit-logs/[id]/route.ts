@@ -46,6 +46,25 @@ function asDateOrFallback(value: unknown) {
 }
 
 
+// POS sells only from active batches, so stock restored here must live in a batch (same rule as product edit).
+async function createAutoBatch(tx: any, medicineId: number, quantity: number, notes: string) {
+  const medicine = await tx.medicine.findUnique({ where: { id: medicineId } })
+  await tx.batch.create({
+    data: {
+      medicine_id: medicineId,
+      batch_number: `AUTO-${medicineId}`,
+      expiry_date: medicine.expiry_date,
+      supplier_id: medicine.supplier_id,
+      cost_price: medicine.cost_price,
+      wholesaler_price: medicine.wholesaler_price,
+      reseller_price: medicine.reseller_price,
+      selling_price: medicine.selling_price,
+      quantity_received: quantity,
+      quantity_remaining: quantity,
+      notes,
+    },
+  })
+}
 
 async function rollbackMedicineEdit(tx: any, log: { medicine_id: number | null; changes: string }) {
   const changes = parseChanges(log.changes)
@@ -84,21 +103,30 @@ async function rollbackMedicineEdit(tx: any, log: { medicine_id: number | null; 
     updateData.supplier_id = changes.supplier_id.old === null ? null : Number(changes.supplier_id.old)
   }
 
+  const activeBatches = await tx.batch.findMany({
+    where: { medicine_id: log.medicine_id, is_active: true },
+    orderBy: { id: 'asc' },
+  })
+  const rollbackStock = changes.quantity_in_stock
+    ? Number(changes.quantity_in_stock.old)
+    : null
+  const activeBatchTotal = activeBatches.reduce(
+    (sum: number, batch: { quantity_remaining: number }) => sum + batch.quantity_remaining,
+    0
+  )
+
+  if (rollbackStock !== null && activeBatches.length > 1 && rollbackStock !== activeBatchTotal) {
+    throw new Error(
+      'This product now has multiple active batches, so its stock change cannot be undone here. Use Stock Adjustment to correct the right batch.'
+    )
+  }
+
   await tx.medicine.update({
     where: { id: log.medicine_id },
     data: updateData,
   })
 
-  const activeBatches = await tx.batch.findMany({
-    where: { medicine_id: log.medicine_id, is_active: true },
-    orderBy: { id: 'asc' },
-  })
-
   if (activeBatches.length === 1) {
-    const rollbackStock = changes.quantity_in_stock
-      ? Number(changes.quantity_in_stock.old)
-      : null
-
     await tx.batch.update({
       where: { id: activeBatches[0].id },
       data: {
@@ -116,6 +144,8 @@ async function rollbackMedicineEdit(tx: any, log: { medicine_id: number | null; 
           : {}),
       },
     })
+  } else if (activeBatches.length === 0 && rollbackStock !== null && rollbackStock > 0) {
+    await createAutoBatch(tx, log.medicine_id, rollbackStock, 'Auto-created from audit log undo')
   }
 }
 
@@ -228,6 +258,14 @@ async function restoreDeletedMedicine(tx: any, log: { medicine_id: number | null
       },
       data: { is_active: true },
     })
+  }
+
+  // Older delete logs did not record batch ids, which would leave stock with no sellable batch.
+  if (log.medicine_id && deleted.quantity_in_stock > 0) {
+    const activeCount = await tx.batch.count({ where: { medicine_id: log.medicine_id, is_active: true } })
+    if (activeCount === 0) {
+      await createAutoBatch(tx, log.medicine_id, deleted.quantity_in_stock, 'Auto-created when restoring deleted product')
+    }
   }
 }
 

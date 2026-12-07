@@ -35,18 +35,13 @@ export async function PUT(
     if (!data.selling_price) {
       return NextResponse.json({ error: 'Selling price is required' }, { status: 400 })
     }
-    if (data.quantity_in_stock === undefined || data.quantity_in_stock === null) {
-      return NextResponse.json({ error: 'Quantity is required' }, { status: 400 })
-    }
     if (data.reorder_level === undefined || data.reorder_level === null) {
       return NextResponse.json({ error: 'Reorder level is required' }, { status: 400 })
     }
     // expiry_date may be null for "no expiry" items
 
-    const stockQuantity = parseIntegerInRange(data.quantity_in_stock, 'Quantity in stock')
-    if ('error' in stockQuantity) {
-      return NextResponse.json({ error: stockQuantity.error }, { status: 400 })
-    }
+    // Stock is not edited here: it changes only through Add Batch, Stock Adjustment and sales,
+    // which keep batches and the product total in step. Any quantity_in_stock sent is ignored.
 
     const reorderLevel = parseIntegerInRange(data.reorder_level, 'Reorder level')
     if ('error' in reorderLevel) {
@@ -58,27 +53,9 @@ export async function PUT(
         medicine_id: id,
         is_active: true,
       },
-      select: {
-        id: true,
-        quantity_received: true,
-        quantity_remaining: true,
-      },
+      select: { id: true },
       orderBy: { id: 'asc' },
     })
-    const activeBatchTotal = activeBatches.reduce(
-      (sum, batch) => sum + batch.quantity_remaining,
-      0
-    )
-
-    if (activeBatches.length > 1 && stockQuantity.value !== activeBatchTotal) {
-      return NextResponse.json(
-        {
-          error:
-            'This product has multiple active batches. Please use Add Batch or Stock Adjustment so the correct batch quantity is updated.',
-        },
-        { status: 400 }
-      )
-    }
 
     const nextExpiryDate = data.expiry_date ? new Date(data.expiry_date) : new Date('9999-12-31')
 
@@ -121,7 +98,6 @@ export async function PUT(
           wholesaler_price: data.wholesaler_price || 0,
           reseller_price: data.reseller_price || 0,
           selling_price: data.selling_price,
-          quantity_in_stock: stockQuantity.value,
           expiry_date: nextExpiryDate,
           reorder_level: reorderLevel.value,
           requires_prescription: productDetails.value.requires_prescription,
@@ -140,24 +116,6 @@ export async function PUT(
             reseller_price: data.reseller_price ?? updatedMedicine.reseller_price,
             selling_price: data.selling_price ?? updatedMedicine.selling_price,
             supplier_id: updatedMedicine.supplier_id,
-            quantity_received: Math.max(activeBatch.quantity_received, stockQuantity.value),
-            quantity_remaining: stockQuantity.value,
-          },
-        })
-      } else if (activeBatches.length === 0 && stockQuantity.value > 0) {
-        await tx.batch.create({
-          data: {
-            medicine_id: id,
-            batch_number: `AUTO-${id}`,
-            expiry_date: updatedMedicine.expiry_date,
-            supplier_id: updatedMedicine.supplier_id,
-            cost_price: data.cost_price || 0,
-            wholesaler_price: data.wholesaler_price || 0,
-            reseller_price: data.reseller_price || 0,
-            selling_price: data.selling_price,
-            quantity_received: stockQuantity.value,
-            quantity_remaining: stockQuantity.value,
-            notes: 'Auto-created from product edit',
           },
         })
       }
@@ -194,7 +152,6 @@ export async function PUT(
       if (oldMedicine.wholesaler_price !== data.wholesaler_price) changes.wholesaler_price = { old: oldMedicine.wholesaler_price, new: data.wholesaler_price }
       if (oldMedicine.reseller_price !== data.reseller_price) changes.reseller_price = { old: oldMedicine.reseller_price, new: data.reseller_price }
       if (oldMedicine.selling_price !== data.selling_price) changes.selling_price = { old: oldMedicine.selling_price, new: data.selling_price }
-      if (oldMedicine.quantity_in_stock !== stockQuantity.value) changes.quantity_in_stock = { old: oldMedicine.quantity_in_stock, new: stockQuantity.value }
       if (oldMedicine.reorder_level !== reorderLevel.value) changes.reorder_level = { old: oldMedicine.reorder_level, new: reorderLevel.value }
       if (oldMedicine.requires_prescription !== updatedMedicine.requires_prescription) changes.requires_prescription = { old: oldMedicine.requires_prescription, new: updatedMedicine.requires_prescription }
       if (oldMedicine.supplier_id !== supplierId) changes.supplier_id = { old: oldMedicine.supplier_id, new: supplierId }

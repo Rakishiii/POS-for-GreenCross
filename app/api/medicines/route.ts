@@ -77,9 +77,13 @@ export async function GET(request: NextRequest) {
       })
     }
 
+    // Stock Adjustment also lists emptied (archived) batches so a mistaken zero can be corrected.
+    const include = searchParams.get('includeEmptyBatches') === '1'
+      ? { ...medicineInclude, batches: { ...medicineInclude.batches, where: { OR: [{ is_active: true }, { quantity_remaining: 0 }] } } }
+      : medicineInclude
     const medicines = await prisma.medicine.findMany({
       where: { is_active: true },
-      include: medicineInclude,
+      include,
       orderBy: { medicine_name: 'asc' },
     })
 
