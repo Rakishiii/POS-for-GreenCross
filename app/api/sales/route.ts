@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { NextRequest, NextResponse } from 'next/server'
+import { saleDiscountError } from '@/lib/discounts'
 import { Prisma } from '@prisma/client'
 import { buildPaginationMeta, parsePagination } from '@/lib/pagination'
 import { getSalesDateRange } from '@/lib/dates'
@@ -149,6 +150,15 @@ export async function POST(request: NextRequest) {
       throw new SaleError('Sale totals are invalid.')
     }
     if (!paymentMethod) throw new SaleError('Payment method is required.')
+
+    // Re-check the screen's math and the role's discount limit; never trust the totals the browser sends.
+    const itemsSubtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0)
+    if (Math.abs(itemsSubtotal - totalAmount) > 0.01) throw new SaleError('Sale totals do not match the items.')
+    const discountError = saleDiscountError(totalAmount, discountAmount, finalAmount, actor.role)
+    if (discountError) throw new SaleError(discountError)
+    if (discountAmount > 0 && items.some((item) => item.discount_percent > 0)) {
+      throw new SaleError('Only one discount per sale: remove the item discount or the whole-sale discount.')
+    }
 
     // Offline sales are re-sent with the same client_id; never record them twice.
     if (clientId) {

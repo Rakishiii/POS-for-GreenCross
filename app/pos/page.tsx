@@ -8,6 +8,7 @@ import FailedQueuedSales from './FailedQueuedSales'
 import { getPriceByMode, usePriceMode } from '@/lib/pricing'
 import { formatCurrency, getGenericDisplay, parseGenericNames } from '@/lib/format'
 import { roleAtLeast } from '@/lib/roles'
+import { maxSaleDiscountPercent, saleDiscountError } from '@/lib/discounts'
 import {
   OFFLINE_QUEUE_EVENT,
   applySaleToMedicineCache,
@@ -104,7 +105,8 @@ export default function POSPage() {
   const [editQty, setEditQty] = useState<Record<string, string>>({})
   const [alerts, setAlerts] = useState<string[]>([])
   const [discountType, setDiscountType] = useState<'none' | 'senior' | 'custom'>('none')
-  const [customDiscount, setCustomDiscount] = useState<number>(0)
+  // Kept as typed text so "-" or an empty box don't jump to 0 while the cashier types.
+  const [customDiscount, setCustomDiscount] = useState('0')
   const [paymentMethod, setPaymentMethod] = useState<string>('Cash')
   const [isProcessing, setIsProcessing] = useState(false)
   const [modalMessage, setModalMessage] = useState<string | null>(null)
@@ -376,15 +378,37 @@ export default function POSPage() {
     const subtotal = cart.reduce((s, it) => s + it.unit_price * it.cart_quantity, 0)
     let discountAmount = 0
     if (discountType === 'senior') discountAmount = subtotal * 0.2
-    if (discountType === 'custom') discountAmount = (Math.min(100, Math.max(0, customDiscount)) / 100) * subtotal
+    if (discountType === 'custom') discountAmount = (Math.min(100, Math.max(0, Number(customDiscount) || 0)) / 100) * subtotal
     return { subtotal, discountAmount, finalTotal: Math.max(0, subtotal - discountAmount) }
   }, [cart, customDiscount, discountType])
+
+  const maxDiscountPercent = maxSaleDiscountPercent(currentUser?.role)
+  const discountError = useMemo(() => {
+    if (cart.length === 0) return null
+    if (discountType === 'custom') {
+      const percent = Number(customDiscount)
+      if (customDiscount.trim() === '' || !Number.isFinite(percent) || percent < 0 || percent > 100) {
+        return 'Enter a percent from 0 to 100.'
+      }
+    }
+    return saleDiscountError(subtotal, discountAmount, finalTotal, currentUser?.role)
+  }, [cart.length, currentUser?.role, customDiscount, discountAmount, discountType, finalTotal, subtotal])
+
+  const chooseDiscountType = useCallback((value: 'none' | 'senior' | 'custom') => {
+    setDiscountType(value)
+    // One discount per sale: a whole-sale discount (Senior/PWD or Other %) drops any item "20% off".
+    if (value !== 'none') {
+      setCart((prev) => prev.map((item) => (
+        item.discount_percent > 0 ? { ...item, unit_price: item.original_price || item.unit_price, discount_percent: 0 } : item
+      )))
+    }
+  }, [])
 
   const resetAfterQueuedSale = useCallback(() => {
     setCart([])
     setAlerts([])
     setDiscountType('none')
-    setCustomDiscount(0)
+    setCustomDiscount('0')
   }, [])
 
   const queueSaleForLater = useCallback(
@@ -411,6 +435,12 @@ export default function POSPage() {
       setModalTitle('Authentication required')
       setModalMessage('Please log in again')
       router.replace('/login')
+      return
+    }
+
+    if (discountError) {
+      setModalTitle('Check the discount')
+      setModalMessage(discountError)
       return
     }
 
@@ -728,7 +758,9 @@ export default function POSPage() {
                       <button
                         type="button"
                         onClick={() => (item.discount_percent > 0 ? clearLineDiscount(item.cart_key) : applyLineDiscount(item.cart_key, 20))}
-                        className="rounded px-2 py-1 text-sm font-bold text-brand-800 hover:bg-brand-50"
+                        disabled={discountType !== 'none' && item.discount_percent === 0}
+                        title={discountType !== 'none' ? 'A whole-sale discount already applies' : undefined}
+                        className="rounded px-2 py-1 text-sm font-bold text-brand-800 hover:bg-brand-50 disabled:opacity-40"
                       >
                         {item.discount_percent > 0 ? 'Undo 20%' : '20% off'}
                       </button>
@@ -755,7 +787,7 @@ export default function POSPage() {
                     key={value}
                     type="button"
                     aria-pressed={discountType === value}
-                    onClick={() => setDiscountType(value)}
+                    onClick={() => chooseDiscountType(value)}
                     className={`rounded-md px-3 py-2 text-sm font-bold transition-colors ${discountType === value ? 'bg-brand-700 text-white' : 'bg-white text-slate-700 ring-1 ring-inset ring-slate-300 hover:bg-slate-50'}`}
                   >
                     {label}
@@ -769,12 +801,18 @@ export default function POSPage() {
                     type="number"
                     inputMode="decimal"
                     value={customDiscount}
-                    onChange={(e) => setCustomDiscount(Number(e.target.value) || 0)}
+                    onChange={(e) => setCustomDiscount(e.target.value)}
                     min={0}
-                    max={100}
+                    max={maxDiscountPercent}
+                    aria-invalid={discountError !== null}
+                    aria-describedby="discount-error"
                     className="input-field w-24"
                   />
+                  <span className="text-slate-500">max {maxDiscountPercent}%</span>
                 </label>
+              )}
+              {discountError && (
+                <p id="discount-error" role="alert" className="mt-2 text-sm font-semibold text-red-700">{discountError}</p>
               )}
             </fieldset>
 
@@ -833,7 +871,7 @@ export default function POSPage() {
             </div>
             <button
               onClick={completeSale}
-              disabled={cart.length === 0 || isProcessing}
+              disabled={cart.length === 0 || isProcessing || discountError !== null}
               className="btn-primary mt-4 hidden w-full py-3 text-base lg:flex"
             >
               {isProcessing ? 'Saving sale...' : `Complete sale, ${paymentMethod}`}
@@ -850,7 +888,7 @@ export default function POSPage() {
           </span>
           <span className="block text-2xl font-bold leading-tight text-ink">{formatCurrency(finalTotal)}</span>
         </a>
-        <button onClick={completeSale} disabled={cart.length === 0 || isProcessing} className="btn-primary px-5 py-3 text-base">
+        <button onClick={completeSale} disabled={cart.length === 0 || isProcessing || discountError !== null} className="btn-primary px-5 py-3 text-base">
           {isProcessing ? 'Saving...' : 'Complete sale'}
         </button>
       </div>
