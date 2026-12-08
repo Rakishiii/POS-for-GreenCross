@@ -97,6 +97,7 @@ async function getDashboardData() {
       select: {
         id: true,
         medicine_name: true,
+        strength: true,
         quantity_in_stock: true,
         reorder_level: true,
         expiry_date: true,
@@ -249,7 +250,12 @@ export default async function DashboardPage() {
                 ) : (
                   data.lowStockMedicines.map((medicine) => (
                     <tr key={medicine.id}>
-                      <td className="px-4 py-2 font-bold text-slate-900">{medicine.medicine_name}</td>
+                      <td className="px-4 py-2 font-bold text-slate-900">
+                        {medicine.medicine_name}
+                        {medicine.strength && medicine.strength !== 'N/A' && (
+                          <span className="ml-1.5 font-normal text-slate-500">{medicine.strength}</span>
+                        )}
+                      </td>
                       <td className="px-4 py-2 text-slate-600">{medicine.supplier?.supplier_name || 'None'}</td>
                       <td className={`px-4 py-2 text-right font-bold ${medicine.quantity_in_stock === 0 ? 'text-red-700' : 'text-amber-700'}`}>
                         {medicine.quantity_in_stock}

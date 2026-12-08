@@ -711,7 +711,7 @@ export default function POSPage() {
                     <div className="min-w-0">
                       <p className="font-bold text-slate-900">{item.medicine_name}</p>
                       <p className="text-sm text-slate-500">
-                        {[item.strength !== 'N/A' ? item.strength : null, item.sale_label].filter(Boolean).join(', ')}
+                        {[getGenericDisplay(item), item.strength !== 'N/A' ? item.strength : null, item.sale_label].filter(Boolean).join(', ')}
                       </p>
                     </div>
                     <p className="shrink-0 font-bold">{formatCurrency(item.unit_price * item.cart_quantity)}</p>

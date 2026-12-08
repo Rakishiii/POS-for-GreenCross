@@ -382,9 +382,11 @@ export default function MedicinesSearch({
                             {isExpired && (
                               <span className="badge-status bg-red-100 text-red-700">Expired</span>
                             )}
-                            {isLowStock && !isExpired && (
+                            {isLowStock && !isExpired && (medicine.quantity_in_stock <= 0 ? (
+                              <span className="badge-status bg-red-100 text-red-700">Out of stock</span>
+                            ) : (
                               <span className="badge-status bg-amber-100 text-amber-700">Low stock</span>
-                            )}
+                            ))}
                             {medicine.requires_prescription && (
                               <span className="badge-status bg-emerald-100 text-emerald-700">Rx</span>
                             )}
@@ -549,9 +551,11 @@ export default function MedicinesSearch({
                     {isExpired && (
                       <span className="badge-status bg-red-100 text-red-700">Expired</span>
                     )}
-                    {isLowStock && !isExpired && (
+                    {isLowStock && !isExpired && (medicine.quantity_in_stock <= 0 ? (
+                      <span className="badge-status bg-red-100 text-red-700">Out of stock</span>
+                    ) : (
                       <span className="badge-status bg-amber-100 text-amber-700">Low stock</span>
-                    )}
+                    ))}
                     {medicine.requires_prescription && (
                       <span className="badge-status bg-emerald-100 text-emerald-700">Rx</span>
                     )}
