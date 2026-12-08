@@ -26,4 +26,12 @@ const promo = allowedUnitPrices({ medicine, batch, promotions: [{ type: 'percent
 assert.ok(isAllowedLinePrice(99, 0, promo))
 assert.ok(isAllowedLinePrice(105, 0, promo))
 
+
+// Senior/PWD on promo lines: whichever is bigger, promo or 20% off the regular price.
+import { saleDiscountError, seniorPromoTopUp } from './discounts'
+assert.equal(seniorPromoTopUp([{ price: 95, quantity: 2, regularPrice: 100 }]), 30) // 5% promo: top up to 80 each
+assert.equal(seniorPromoTopUp([{ price: 70, quantity: 1, regularPrice: 100 }]), 0) // 30% promo already bigger
+// Cart: P100 regular item + 2 x P95 promo (regular P100). Senior = 20 + 30 = 50 off P290.
+assert.equal(saleDiscountError(290, 100, 50, 240, 'Cashier', 30), null)
+assert.ok(saleDiscountError(290, 100, 50, 240, 'Cashier', 0)) // without the senior top-up, 50 is over the limit
 console.log('sale-pricing: all checks passed')

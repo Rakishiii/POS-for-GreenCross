@@ -8,7 +8,7 @@ import FailedQueuedSales from './FailedQueuedSales'
 import { getPriceByMode, usePriceMode } from '@/lib/pricing'
 import { formatCurrency, getGenericDisplay, parseGenericNames } from '@/lib/format'
 import { roleAtLeast } from '@/lib/roles'
-import { maxSaleDiscountPercent, saleDiscountError } from '@/lib/discounts'
+import { maxSaleDiscountPercent, saleDiscountError, seniorPromoTopUp } from '@/lib/discounts'
 import { fuzzyScore } from '@/lib/fuzzy-search'
 import {
   OFFLINE_QUEUE_EVENT,
@@ -55,6 +55,8 @@ type CartItem = Medicine & {
   batch_id?: number | null
   promotion_id?: number | null
   promotion?: AppliedPromotion | null
+  /** Regular price of a percent/fixed promo line, for the Senior/PWD "whichever is bigger" rule. */
+  regular_price?: number
   sale_label: string
 }
 type AppliedPromotion = {
@@ -392,9 +394,10 @@ export default function POSPage() {
     availableStock: number
     batchId?: number | null
     promotion?: AppliedPromotion | null
+    regularPrice?: number
     saleLabel: string
   }) => {
-    const { medicine, cartKey, unitPrice, availableStock, batchId, promotion, saleLabel } = payload
+    const { medicine, cartKey, unitPrice, availableStock, batchId, promotion, regularPrice, saleLabel } = payload
     const inCart = cart.find((p) => p.cart_key === cartKey)
     if (inCart && inCart.cart_quantity >= inCart.quantity_in_stock) noteStockLimit(medicine.medicine_name, inCart.quantity_in_stock)
     setCart((prev) => {
@@ -413,6 +416,7 @@ export default function POSPage() {
         batch_id: batchId ?? null,
         promotion_id: promotion?.id ?? null,
         promotion: promotion ?? undefined,
+        regular_price: regularPrice,
         sale_label: saleLabel,
       }, ...prev]
     })
@@ -452,14 +456,18 @@ export default function POSPage() {
 
   const removeFromCart = useCallback((cartKey: string) => setCart((prev) => prev.filter((p) => p.cart_key !== cartKey)), [])
 
-  const { subtotal, discountableSubtotal, discountAmount, finalTotal } = useMemo(() => {
+  const { subtotal, discountableSubtotal, promoTopUp, discountAmount, finalTotal } = useMemo(() => {
     const subtotal = cart.reduce((s, it) => s + it.unit_price * it.cart_quantity, 0)
     // Promo items keep their promo price; a whole-sale discount only applies to the other items.
     const discountableSubtotal = cart.reduce((s, it) => (it.promotion ? s : s + it.unit_price * it.cart_quantity), 0)
+    // Senior/PWD: a promo item gets 20% off its regular price instead when that is the bigger discount.
+    const promoTopUp = discountType === 'senior'
+      ? seniorPromoTopUp(cart.filter((it) => it.promotion && it.regular_price).map((it) => ({ price: it.unit_price, quantity: it.cart_quantity, regularPrice: it.regular_price! })))
+      : 0
     let discountAmount = 0
-    if (discountType === 'senior') discountAmount = discountableSubtotal * 0.2
+    if (discountType === 'senior') discountAmount = discountableSubtotal * 0.2 + promoTopUp
     if (discountType === 'custom') discountAmount = (Math.min(100, Math.max(0, Number(customDiscount) || 0)) / 100) * discountableSubtotal
-    return { subtotal, discountableSubtotal, discountAmount, finalTotal: Math.max(0, subtotal - discountAmount) }
+    return { subtotal, discountableSubtotal, promoTopUp, discountAmount, finalTotal: Math.max(0, subtotal - discountAmount) }
   }, [cart, customDiscount, discountType])
   const hasPromoItems = cart.some((item) => item.promotion)
 
@@ -472,9 +480,11 @@ export default function POSPage() {
         return 'Enter a percent from 0 to 100.'
       }
     }
-    if (discountType !== 'none' && discountableSubtotal <= 0) return 'Promo items cannot get another discount.'
-    return saleDiscountError(subtotal, discountableSubtotal, discountAmount, finalTotal, currentUser?.role)
-  }, [cart.length, currentUser?.role, customDiscount, discountAmount, discountType, discountableSubtotal, finalTotal, subtotal])
+    if (discountType !== 'none' && discountableSubtotal <= 0 && promoTopUp <= 0) {
+      return discountType === 'senior' ? 'The promo price is already more than 20% off.' : 'Promo items cannot get another discount.'
+    }
+    return saleDiscountError(subtotal, discountableSubtotal, discountAmount, finalTotal, currentUser?.role, promoTopUp)
+  }, [cart.length, currentUser?.role, customDiscount, discountAmount, discountType, discountableSubtotal, finalTotal, promoTopUp, subtotal])
 
   // What still has to be filled in before the sale can be completed.
   const paymentError = useMemo(() => {
@@ -779,7 +789,7 @@ export default function POSPage() {
                         </p>
                         <button
                           type="button"
-                          onClick={() => addToCart({ medicine, cartKey: promoKey!, unitPrice: promotionPricing.promoPrice!, availableStock: stockBreakdown.promoStock, batchId: stockBreakdown.promoBatchId, promotion: promo, saleLabel: 'Promo' })}
+                          onClick={() => addToCart({ medicine, cartKey: promoKey!, unitPrice: promotionPricing.promoPrice!, availableStock: stockBreakdown.promoStock, batchId: stockBreakdown.promoBatchId, promotion: promo, regularPrice: promo.type === 'percent' || promo.type === 'fixed' ? promotionPricing.basePrice : undefined, saleLabel: 'Promo' })}
                           disabled={stockBreakdown.promoStock <= 0}
                           className="btn-primary shrink-0 px-3"
                         >
@@ -948,7 +958,9 @@ export default function POSPage() {
                 </div>
               )}
               {discountType !== 'none' && hasPromoItems && !discountError && (
-                <p className="mt-2 text-sm text-slate-600">Promo items keep their promo price. This discount applies to the other items only.</p>
+                <p className="mt-2 text-sm text-slate-600">{discountType === 'senior'
+                  ? 'Promo items get the promo or 20% off, whichever is bigger, never both.'
+                  : 'Promo items keep their promo price. This discount applies to the other items only.'}</p>
               )}
               {discountError && (
                 <p id="discount-error" role="alert" className="mt-2 text-sm font-semibold text-red-700">{discountError}</p>

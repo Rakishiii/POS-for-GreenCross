@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { NextRequest, NextResponse } from 'next/server'
-import { saleDiscountError } from '@/lib/discounts'
+import { saleDiscountError, seniorPromoTopUp } from '@/lib/discounts'
 import { allowedUnitPrices, isAllowedLinePrice } from '@/lib/sale-pricing'
 import { isPromotionActive } from '@/lib/promotions'
 import { Prisma } from '@prisma/client'
@@ -170,6 +170,8 @@ export async function POST(request: NextRequest) {
         select: { batch_id: true, promotion: { select: { type: true, value: true, active: true, start_date: true, end_date: true } } },
       }),
     ])
+    // Promo lines (percent or fixed off) and their SRP, for the Senior/PWD "whichever is bigger" rule.
+    const promoLines: Array<{ price: number; quantity: number; regularPrice: number }> = []
     for (const item of items) {
       const medicine = priceMedicines.find((entry) => entry.id === item.medicine_id)
       if (!medicine) throw new SaleError(`Product with ID ${item.medicine_id} not found`)
@@ -181,6 +183,9 @@ export async function POST(request: NextRequest) {
       const allowed = allowedUnitPrices({ medicine, batch, promotions, role: actor.role })
       if (!isAllowedLinePrice(item.price, item.discount_percent, allowed)) {
         throw new SaleError(`The price of ${medicine.medicine_name} has changed or is not allowed. Remove it and add it again.`)
+      }
+      if (promotions.some((promotion) => promotion.type === 'percent' || promotion.type === 'fixed')) {
+        promoLines.push({ price: item.price, quantity: item.quantity, regularPrice: allowed[0] })
       }
     }
 
@@ -199,7 +204,8 @@ export async function POST(request: NextRequest) {
     if (items.some((item) => item.discount_percent > 0 && item.batch_id && promoBatchIds.has(item.batch_id))) {
       throw new SaleError('Promo items cannot get another discount.')
     }
-    const discountError = saleDiscountError(totalAmount, discountableSubtotal, discountAmount, finalAmount, actor.role)
+    const promoTopUp = data.discount_type === 'senior' ? seniorPromoTopUp(promoLines) : 0
+    const discountError = saleDiscountError(totalAmount, discountableSubtotal, discountAmount, finalAmount, actor.role, promoTopUp)
     if (discountError) throw new SaleError(discountError)
     if (discountAmount > 0 && items.some((item) => item.discount_percent > 0)) {
       throw new SaleError('Only one discount per sale: remove the item discount or the whole-sale discount.')
