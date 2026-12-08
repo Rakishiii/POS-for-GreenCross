@@ -2,6 +2,7 @@ import { prisma } from '@/lib/prisma'
 import { parseDateOnlyEndOfDay, startOfToday } from '@/lib/dates'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAdmin } from '@/lib/server-auth'
+import { fixedPromotionPriceError } from '@/lib/promotion-dates'
 import { parsePromotionRule } from '@/lib/promotions'
 
 function parseId(rawId: string) {
@@ -38,6 +39,9 @@ export async function POST(
     if (!promotion) {
       return NextResponse.json({ error: 'Promotion not found' }, { status: 404 })
     }
+
+    const priceError = await fixedPromotionPriceError(promotion.type, promotion.value, batchIds)
+    if (priceError) return NextResponse.json({ error: priceError }, { status: 400 })
 
     const rule = parsePromotionRule(promotion.rule)
     const expiryCutoffDate = parseDateOnlyEndOfDay(rule.expiryCutoffDate)

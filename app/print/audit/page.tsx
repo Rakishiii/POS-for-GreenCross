@@ -36,7 +36,7 @@ export default async function PrintAuditPage({
 }: {
   searchParams: { from?: string; to?: string; action?: string }
 }) {
-  const actor = await requirePageRole('Cashier')
+  const actor = await requirePageRole('Pharmacist')
   const range = readPrintDateRange(searchParams)
   const action = searchParams.action && searchParams.action !== 'ALL' ? searchParams.action : null
 

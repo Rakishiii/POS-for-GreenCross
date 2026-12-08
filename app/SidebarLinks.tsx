@@ -21,7 +21,7 @@ const navGroups: Array<{ label: string | null; items: NavItem[] }> = [
     label: 'Stock',
     items: [
       { href: '/inventory', label: 'Inventory' },
-      { href: '/medicines', label: 'Products' },
+      { href: '/medicines', label: 'Products', minRole: 'Pharmacist' },
       { href: '/stock-adjustments', label: 'Stock adjustment', minRole: 'Manager' },
       { href: '/promotions', label: 'Promotions', minRole: 'Admin' },
       { href: '/suppliers', label: 'Suppliers', minRole: 'Admin' },
@@ -31,7 +31,7 @@ const navGroups: Array<{ label: string | null; items: NavItem[] }> = [
     label: 'Records',
     items: [
       { href: '/reports', label: 'Monthly report', minRole: 'Manager' },
-      { href: '/audit', label: 'Audit log' },
+      { href: '/audit', label: 'Audit log', minRole: 'Pharmacist' },
     ],
   },
   {

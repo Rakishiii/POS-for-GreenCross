@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { NextRequest, NextResponse } from 'next/server'
+import { requireMinimumRole } from '@/lib/server-auth'
 import { buildPaginationMeta, parsePagination } from '@/lib/pagination'
 
 export const dynamic = 'force-dynamic'
@@ -7,6 +8,9 @@ export const revalidate = 0
 
 export async function GET(request: NextRequest) {
   try {
+    // Cashiers don't see the audit log (drawer counts, voids, who changed what).
+    const access = await requireMinimumRole(request, 'Pharmacist')
+    if (access.response) return access.response
     const { searchParams } = new URL(request.url)
     const { page, limit } = parsePagination(searchParams)
     const action = searchParams.get('action')?.trim() || ''

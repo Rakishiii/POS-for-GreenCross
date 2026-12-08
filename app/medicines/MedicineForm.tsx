@@ -445,7 +445,7 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
       if (res.ok) {
         showToast('success', `${label} saved successfully!`)
         setTimeout(() => {
-          router.push('/medicines')
+          router.push(`/medicines?saved=${encodeURIComponent(String(data.medicine_name || label))}`)
           router.refresh()
         }, 500)
       } else {
@@ -698,7 +698,7 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
       {isStrengthSizeProduct && (
         <section className="border border-slate-200 bg-white p-4 sm:p-5">
           <p className="text-xs font-semibold text-emerald-700">Step 3</p>
-          <h2 className="mt-1 text-lg font-semibold text-slate-900">Medicine classification</h2>
+          <h2 className="mt-1 text-lg font-semibold text-slate-900">{isMedicineProduct ? 'Medicine classification' : 'Size / package'}</h2>
           <p className="mt-1 text-sm text-slate-600">Select a strength or package size if applicable. Leave it blank to save N/A.</p>
 
           <div className="mt-4 max-w-xl">

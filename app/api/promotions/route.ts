@@ -2,6 +2,8 @@ import { prisma } from '@/lib/prisma'
 import { parseDateOnlyEndOfDay, startOfToday } from '@/lib/dates'
 import { NextRequest, NextResponse } from 'next/server'
 import { parsePromotionRule, serializePromotionRule, isPromotionActive } from '@/lib/promotions'
+import { promotionValueError } from '@/lib/promotions'
+import { fixedPromotionPriceError, promotionDateRange } from '@/lib/promotion-dates'
 import { requireAdmin } from '@/lib/server-auth'
 
 function parsePromotionIdList(value: unknown) {
@@ -74,6 +76,18 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Promotion type must be percent, fixed, or bogo' }, { status: 400 })
     }
 
+    const valueError = promotionValueError(promotionType, data.value)
+    if (valueError) return NextResponse.json({ error: valueError }, { status: 400 })
+    const dates = promotionDateRange(data.start_date, data.end_date)
+    if (dates.start === undefined || dates.end === undefined) {
+      return NextResponse.json({ error: 'Enter valid start and end dates.' }, { status: 400 })
+    }
+    if (dates.start && dates.end && dates.end < dates.start) {
+      return NextResponse.json({ error: 'The end date must be on or after the start date.' }, { status: 400 })
+    }
+    const priceError = await fixedPromotionPriceError(promotionType, data.value, batchIds)
+    if (priceError) return NextResponse.json({ error: priceError }, { status: 400 })
+
     const expiryCutoffDate = rule?.expiryCutoffDate
       ? parseDateOnlyEndOfDay(rule.expiryCutoffDate)
       : null
@@ -145,8 +159,8 @@ export async function POST(request: NextRequest) {
         type: promotionType,
         value: data.value !== undefined && data.value !== null && data.value !== '' ? Number(data.value) : null,
         rule: serializePromotionRule(data.rule),
-        start_date: data.start_date ? new Date(data.start_date) : null,
-        end_date: data.end_date ? new Date(data.end_date) : null,
+        start_date: dates.start,
+        end_date: dates.end,
         created_by: data.created_by !== undefined && data.created_by !== null ? Number(data.created_by) : null,
         active: data.active !== undefined ? Boolean(data.active) : true,
         targets: batchIds.length > 0 ? {

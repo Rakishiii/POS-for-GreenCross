@@ -6,6 +6,12 @@ import { usePathname, useRouter } from 'next/navigation'
 import { NavLinks } from './SidebarLinks'
 import { usePriceMode, type PriceMode } from '@/lib/pricing'
 import { roleAtLeast } from '@/lib/roles'
+
+/** Product editing and the audit log are for Pharmacist and up; cashiers use Inventory to look up stock. */
+const PAGE_MIN_ROLES: Array<[string, string]> = [
+  ['/medicines', 'Pharmacist'],
+  ['/audit', 'Pharmacist'],
+]
 import {
   clearStoredUser,
   forgetStoredUser,
@@ -143,12 +149,19 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (currentUser === undefined) return
 
+    // Pages a role can't use send it back to the dashboard (the APIs refuse them too).
+    const pageMinRole = PAGE_MIN_ROLES.find(([prefix]) => pathname === prefix || pathname.startsWith(`${prefix}/`))?.[1]
+    if (currentUser && pageMinRole && !roleAtLeast(currentUser.role, pageMinRole)) {
+      router.replace('/dashboard')
+      return
+    }
+
     if (!authPage && !currentUser) {
       router.replace('/login')
     } else if (authPage && currentUser && serverChecked) {
       router.replace('/dashboard')
     }
-  }, [authPage, currentUser, router, serverChecked])
+  }, [authPage, currentUser, pathname, router, serverChecked])
 
   // Print reports are checked on the server, so they can render before the local session loads.
   if (bareLayout) {

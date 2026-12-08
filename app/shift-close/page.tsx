@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { getLocalDateInputValue } from '@/lib/shift-date'
 import { getStoredUser, type SessionUser } from '@/lib/session'
@@ -56,6 +56,7 @@ export default function ShiftClosePage() {
   const [summary, setSummary] = useState<ShiftSummary | null>(null)
   const [loading, setLoading] = useState(true)
   const [closing, setClosing] = useState(false)
+  const closingRef = useRef(false)
   const [date, setDate] = useState(() => getLocalDateInputValue())
   const [openingCash, setOpeningCash] = useState('')
   const [cashCounted, setCashCounted] = useState('')
@@ -118,6 +119,8 @@ export default function ShiftClosePage() {
       return
     }
 
+    if (closingRef.current) return
+    closingRef.current = true
     setClosing(true)
     setMessage('')
     try {
@@ -144,6 +147,7 @@ export default function ShiftClosePage() {
       setMessage(error instanceof Error ? error.message : 'Failed to close shift')
     } finally {
       setClosing(false)
+      closingRef.current = false
     }
   }
 

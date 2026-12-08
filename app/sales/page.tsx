@@ -398,6 +398,12 @@ export default function SalesPage() {
                   </button>
                   {canManage && !isVoided && (
                     <>
+                    {/* Void sits before Edit and hides while editing, so it never takes Cancel's spot. */}
+                    {editingId !== sale.id && (
+                      <button onClick={() => voidSale(sale.id)} className="btn-danger">
+                        Void
+                      </button>
+                    )}
                     <button
                       onClick={() => {
                         if (editingId === sale.id) {
@@ -427,25 +433,18 @@ export default function SalesPage() {
                         Cancel
                       </button>
                     )}
-                    <button
-                      onClick={() => voidSale(sale.id)}
-                      disabled={editingId === sale.id}
-                      className="btn-danger disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                      Void
-                    </button>
                     </>
                   )}
                 </div>
               </div>
 
               <div className="overflow-x-auto rounded-lg border border-slate-200">
-                <table className="w-full min-w-[520px] text-sm">
+                <table className="w-full text-sm sm:min-w-[520px]">
                   <thead className="bg-slate-50">
                     <tr className="border-b border-slate-200">
                       <th className="px-3 py-2 text-left font-semibold text-slate-600">Medicine</th>
                       <th className="px-3 py-2 text-center font-semibold text-slate-600">Qty</th>
-                      <th className="px-3 py-2 text-right font-semibold text-slate-600">Price</th>
+                      <th className="hidden px-3 py-2 text-right font-semibold text-slate-600 sm:table-cell">Price</th>
                       <th className="px-3 py-2 text-right font-semibold text-slate-600">Subtotal</th>
                     </tr>
                   </thead>
@@ -459,6 +458,7 @@ export default function SalesPage() {
                           <td className="px-3 py-2 text-slate-800">
                             <div className="flex flex-col gap-1">
                               <span>{item.medicineName}</span>
+                              <span className="text-xs text-slate-500 sm:hidden">{formatCurrency(item.price)} each</span>
                               {item.discountPercent > 0 || item.originalPrice > item.price ? (
                                 <span className="inline-flex w-fit rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
                                   Line discounted {item.discountPercent > 0 ? `(${item.discountPercent}%)` : ''}
@@ -484,7 +484,7 @@ export default function SalesPage() {
                               item.quantity
                             )}
                           </td>
-                          <td className="px-3 py-2 text-right text-slate-700">{formatCurrency(item.price)}</td>
+                          <td className="hidden px-3 py-2 text-right text-slate-700 sm:table-cell">{formatCurrency(item.price)}</td>
                           <td className="px-3 py-2 text-right font-medium text-slate-800">
                             {formatCurrency((editingId === sale.id ? Number(activeQuantity) || 0 : item.quantity) * item.price)}
                           </td>
@@ -501,11 +501,22 @@ export default function SalesPage() {
                   sale.items.reduce((sum, item) => sum + (Number(editedQuantities[String(item.id)] ?? item.quantity) || 0) * item.price, 0) - sale.discountAmount,
                   0,
                 )
+                const difference = newTotal - sale.finalAmount
                 return (
-                  <p className="mt-2 text-right text-sm font-semibold text-slate-800">
-                    New total {formatCurrency(newTotal)}
-                    <span className="ml-1 font-normal text-slate-500">(was {formatCurrency(sale.finalAmount)})</span>
-                  </p>
+                  <div className="mt-2 text-right text-sm">
+                    <p className="font-semibold text-slate-800">
+                      New total {formatCurrency(newTotal)}
+                      <span className="ml-1 font-normal text-slate-500">(was {formatCurrency(sale.finalAmount)})</span>
+                    </p>
+                    {/* shortcut: the extra money or refund is not recorded with the sale yet (waiting on the owner's decision, QA A8). */}
+                    {Math.abs(difference) >= 0.01 && (
+                      <p className="font-bold text-amber-800">
+                        {difference > 0
+                          ? `Collect ${formatCurrency(difference)} more from the customer.`
+                          : `Give back ${formatCurrency(-difference)} to the customer.`}
+                      </p>
+                    )}
+                  </div>
                 )
               })()}
 

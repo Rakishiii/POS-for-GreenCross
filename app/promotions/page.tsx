@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { getStoredUser } from '@/lib/session'
 import ErrorModal from '@/app/components/ErrorModal'
+import { promotionDatesError, promotionValueError } from '@/lib/promotions'
 import ConfirmModal from '@/app/components/ConfirmModal'
 
 type NearExpiryBatch = {
@@ -227,6 +228,10 @@ export default function PromotionsPage() {
       if (!form.expiryCutoffDate) {
         throw new Error('Choose an expiry cutoff date before creating a promotion')
       }
+      const valueError = promotionValueError(form.type, form.value)
+      if (valueError) throw new Error(valueError)
+      const datesError = promotionDatesError(form.start_date, form.end_date)
+      if (datesError) throw new Error(datesError)
 
       const visibleBatchIds = new Set(nearExpiry.map((batch) => batch.id))
       const filteredBatchIds = selectedBatchIds.filter(
@@ -305,8 +310,8 @@ export default function PromotionsPage() {
       <div className="grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
         <form onSubmit={handleSubmit} className="card space-y-4 p-4 sm:p-5">
           <div>
-            <label className="block text-sm font-semibold text-slate-900">Promotion name</label>
-            <input
+            <label htmlFor="promo-name" className="block text-sm font-semibold text-slate-900">Promotion name</label>
+            <input id="promo-name"
               value={form.name}
               onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
               className="input-field mt-1"
@@ -317,8 +322,8 @@ export default function PromotionsPage() {
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-sm font-semibold text-slate-900">Type</label>
-              <select
+              <label htmlFor="promo-type" className="block text-sm font-semibold text-slate-900">Type</label>
+              <select id="promo-type"
                 value={form.type}
                 onChange={(e) => setForm((prev) => ({ ...prev, type: e.target.value as Promotion['type'] }))}
                 className="input-field mt-1"
@@ -331,12 +336,13 @@ export default function PromotionsPage() {
 
             {form.type !== 'bogo' ? (
               <div>
-                <label className="block text-sm font-semibold text-slate-900">
+                <label htmlFor="promo-value" className="block text-sm font-semibold text-slate-900">
                   {form.type === 'percent' ? 'Discount %' : 'Discount amount'}
                 </label>
-                <input
+                <input id="promo-value"
                   type="number"
                   min="0"
+                  max={form.type === 'percent' ? 99 : undefined}
                   step={form.type === 'percent' ? '1' : '0.01'}
                   value={form.value}
                   onChange={(e) => setForm((prev) => ({ ...prev, value: e.target.value }))}
@@ -346,8 +352,8 @@ export default function PromotionsPage() {
             ) : (
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-sm font-semibold text-slate-900">Buy qty</label>
-                  <input
+                  <label htmlFor="promo-buy" className="block text-sm font-semibold text-slate-900">Buy qty</label>
+                  <input id="promo-buy"
                     type="number"
                     min="1"
                     value={form.buyQuantity}
@@ -356,8 +362,8 @@ export default function PromotionsPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-semibold text-slate-900">Get qty</label>
-                  <input
+                  <label htmlFor="promo-get" className="block text-sm font-semibold text-slate-900">Get qty</label>
+                  <input id="promo-get"
                     type="number"
                     min="1"
                     value={form.getQuantity}
@@ -371,8 +377,8 @@ export default function PromotionsPage() {
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-sm font-semibold text-slate-900">Start date</label>
-              <input
+              <label htmlFor="promo-start" className="block text-sm font-semibold text-slate-900">Start date</label>
+              <input id="promo-start"
                 type="date"
                 value={form.start_date}
                 onChange={(e) => setForm((prev) => ({ ...prev, start_date: e.target.value }))}
@@ -380,8 +386,8 @@ export default function PromotionsPage() {
               />
             </div>
             <div>
-              <label className="block text-sm font-semibold text-slate-900">End date</label>
-              <input
+              <label htmlFor="promo-end" className="block text-sm font-semibold text-slate-900">End date</label>
+              <input id="promo-end"
                 type="date"
                 value={form.end_date}
                 onChange={(e) => setForm((prev) => ({ ...prev, end_date: e.target.value }))}
@@ -391,10 +397,10 @@ export default function PromotionsPage() {
           </div>
 
           <div>
-            <label className="block text-sm font-semibold text-slate-900">
+            <label htmlFor="promo-cutoff" className="block text-sm font-semibold text-slate-900">
               Expiry cutoff date
             </label>
-            <input
+            <input id="promo-cutoff"
               type="date"
               min={todayInputValue}
               value={form.expiryCutoffDate}

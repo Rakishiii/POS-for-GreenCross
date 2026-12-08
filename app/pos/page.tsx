@@ -127,6 +127,10 @@ export default function POSPage() {
   const [priceMode] = usePriceMode()
   const [customerName, setCustomerName] = useState('')
   const [amountReceived, setAmountReceived] = useState('')
+  // "Exact" keeps the amount in step with the total until the cashier types an amount.
+  const [amountIsExact, setAmountIsExact] = useState(false)
+  // Shown when picking a whole-sale discount removed item "20% off" (one discount per sale).
+  const [discountNote, setDiscountNote] = useState('')
   const [paymentReference, setPaymentReference] = useState('')
   const [seniorName, setSeniorName] = useState('')
   const [seniorId, setSeniorId] = useState('')
@@ -369,6 +373,10 @@ export default function POSPage() {
     }
   }, [promotionsMap])
 
+  const clearStockAlerts = useCallback((name: string) => {
+    setAlerts((prev) => prev.filter((message) => !message.includes(` of ${name} in stock`)))
+  }, [])
+
   const noteStockLimit = useCallback((name: string, available: number) => {
     const message = `Only ${available} of ${name} in stock. Quantity set to ${available}.`
     setAlerts((prev) => (prev.includes(message) ? prev : [...prev, message]))
@@ -460,10 +468,15 @@ export default function POSPage() {
   const updateQuantity = useCallback((cartKey: string, qty: number) => {
     const item = cart.find((p) => p.cart_key === cartKey)
     if (item && qty > item.quantity_in_stock) noteStockLimit(item.medicine_name, item.quantity_in_stock)
+    else if (item) clearStockAlerts(item.medicine_name)
     setCart((prev) => prev.map((p) => (p.cart_key === cartKey ? { ...p, cart_quantity: Math.max(1, Math.min(qty, p.quantity_in_stock)) } : p)))
-  }, [cart, noteStockLimit])
+  }, [cart, clearStockAlerts, noteStockLimit])
 
-  const removeFromCart = useCallback((cartKey: string) => setCart((prev) => prev.filter((p) => p.cart_key !== cartKey)), [])
+  const removeFromCart = useCallback((cartKey: string) => {
+    const item = cart.find((p) => p.cart_key === cartKey)
+    if (item) clearStockAlerts(item.medicine_name)
+    setCart((prev) => prev.filter((p) => p.cart_key !== cartKey))
+  }, [cart, clearStockAlerts])
 
   const { subtotal, discountableSubtotal, promoTopUp, discountAmount, finalTotal } = useMemo(() => {
     const subtotal = cart.reduce((s, it) => s + it.unit_price * it.cart_quantity, 0)
@@ -480,7 +493,8 @@ export default function POSPage() {
   }, [cart, customDiscount, discountType])
   const hasPromoItems = cart.some((item) => item.promotion)
 
-  const maxDiscountPercent = maxSaleDiscountPercent(currentUser?.role)
+  // Managers may type up to 100, but the sale must stay above ₱0, so the hint says 99.
+  const maxDiscountPercent = Math.min(99, maxSaleDiscountPercent(currentUser?.role))
   const discountError = useMemo(() => {
     if (cart.length === 0) return null
     if (discountType === 'custom') {
@@ -494,6 +508,13 @@ export default function POSPage() {
     }
     return saleDiscountError(subtotal, discountableSubtotal, discountAmount, finalTotal, currentUser?.role, promoTopUp)
   }, [cart.length, currentUser?.role, customDiscount, discountAmount, discountType, discountableSubtotal, finalTotal, promoTopUp, subtotal])
+  // While the discount is not allowed, show the price without it (Complete sale is disabled anyway).
+  const shownDiscount = discountError ? 0 : discountAmount
+  const shownTotal = Math.max(0, subtotal - shownDiscount)
+
+  useEffect(() => {
+    if (amountIsExact) setAmountReceived(finalTotal.toFixed(2))
+  }, [amountIsExact, finalTotal])
 
   // What still has to be filled in before the sale can be completed.
   const paymentError = useMemo(() => {
@@ -512,13 +533,15 @@ export default function POSPage() {
 
   const chooseDiscountType = useCallback((value: 'none' | 'senior' | 'custom') => {
     setDiscountType(value)
+    setDiscountNote('')
     // One discount per sale: a whole-sale discount (Senior/PWD or Other %) drops any item "20% off".
     if (value !== 'none') {
+      if (cart.some((item) => item.discount_percent > 0)) setDiscountNote('Item discounts removed: only one discount per sale.')
       setCart((prev) => prev.map((item) => (
         item.discount_percent > 0 ? { ...item, unit_price: item.original_price || item.unit_price, discount_percent: 0 } : item
       )))
     }
-  }, [])
+  }, [cart])
 
   const resetAfterQueuedSale = useCallback(() => {
     setCart([])
@@ -526,6 +549,8 @@ export default function POSPage() {
     setDiscountType('none')
     setCustomDiscount('0')
     setAmountReceived('')
+    setAmountIsExact(false)
+    setDiscountNote('')
     setPaymentReference('')
     setSeniorName('')
     setSeniorId('')
@@ -965,13 +990,13 @@ export default function POSPage() {
               )}
               {discountType === 'senior' && (
                 <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                  <label className="block text-sm font-semibold text-slate-700">
+                  <label htmlFor="senior-name" className="block text-sm font-semibold text-slate-700">
                     Customer name (required)
-                    <input type="text" value={seniorName} onChange={(e) => setSeniorName(e.target.value)} className="input-field mt-1 font-normal" />
+                    <input id="senior-name" type="text" value={seniorName} onChange={(e) => setSeniorName(e.target.value)} className="input-field mt-1 font-normal" />
                   </label>
-                  <label className="block text-sm font-semibold text-slate-700">
+                  <label htmlFor="senior-id" className="block text-sm font-semibold text-slate-700">
                     Senior/PWD ID no. (required)
-                    <input type="text" value={seniorId} onChange={(e) => setSeniorId(e.target.value)} className="input-field mt-1 font-normal" />
+                    <input id="senior-id" type="text" value={seniorId} onChange={(e) => setSeniorId(e.target.value)} className="input-field mt-1 font-normal" />
                   </label>
                 </div>
               )}
@@ -980,6 +1005,7 @@ export default function POSPage() {
                   ? 'Promo items get the promo or 20% off, whichever is bigger, never both.'
                   : 'Promo items keep their promo price. This discount applies to the other items only.'}</p>
               )}
+              {discountNote && discountType !== 'none' && <p className="mt-2 text-sm text-slate-600">{discountNote}</p>}
               {discountError && (
                 <p id="discount-error" role="alert" className="mt-2 text-sm font-semibold text-red-700">{discountError}</p>
               )}
@@ -1010,10 +1036,10 @@ export default function POSPage() {
                       min={0}
                       step="0.01"
                       value={amountReceived}
-                      onChange={(e) => setAmountReceived(e.target.value)}
+                      onChange={(e) => { setAmountReceived(e.target.value); setAmountIsExact(false) }}
                       className="input-field w-32 font-normal"
                     />
-                    <button type="button" onClick={() => setAmountReceived(finalTotal.toFixed(2))} className="text-sm font-bold text-brand-800 underline underline-offset-4">
+                    <button type="button" onClick={() => { setAmountReceived(finalTotal.toFixed(2)); setAmountIsExact(true) }} className="text-sm font-bold text-brand-800 underline underline-offset-4">
                       Exact
                     </button>
                   </label>
@@ -1069,16 +1095,16 @@ export default function POSPage() {
                 <dt>Subtotal</dt>
                 <dd>{formatCurrency(subtotal)}</dd>
               </div>
-              {discountAmount > 0 && (
+              {shownDiscount > 0 && (
                 <div className="flex justify-between text-brand-800">
                   <dt>Discount</dt>
-                  <dd>−{formatCurrency(discountAmount)}</dd>
+                  <dd>−{formatCurrency(shownDiscount)}</dd>
                 </div>
               )}
             </dl>
             <div className="mt-2 flex items-end justify-between gap-3">
               <span className="font-bold text-slate-700">Total</span>
-              <span className="text-[2.75rem] font-bold leading-none text-ink">{formatCurrency(finalTotal)}</span>
+              <span className="text-[2.75rem] font-bold leading-none text-ink">{formatCurrency(shownTotal)}</span>
             </div>
             <button
               onClick={completeSale}
@@ -1097,7 +1123,7 @@ export default function POSPage() {
           <span className="block text-sm text-slate-600">
             {itemCount} {itemCount === 1 ? 'item' : 'items'}, {paymentMethod}
           </span>
-          <span className="block text-2xl font-bold leading-tight text-ink">{formatCurrency(finalTotal)}</span>
+          <span className="block text-2xl font-bold leading-tight text-ink">{formatCurrency(shownTotal)}</span>
         </a>
         <button onClick={completeSale} disabled={cart.length === 0 || isProcessing || discountError !== null || paymentError !== null} className="btn-primary px-5 py-3 text-base">
           {isProcessing ? 'Saving...' : 'Complete sale'}

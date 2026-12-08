@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { parseDateOnlyEndOfDay, startOfToday } from '@/lib/dates'
+import { getLocalDateInputValue } from '@/lib/shift-date'
 import { NextRequest, NextResponse } from 'next/server'
 
 export const dynamic = 'force-dynamic'
@@ -72,7 +73,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       days: requestedCutoffDate ? null : days,
-      cutoffDate: requestedCutoffDate ?? cutoffDate.toISOString().slice(0, 10),
+      cutoffDate: requestedCutoffDate ?? getLocalDateInputValue(cutoffDate),
       count: batches.length,
       batches,
     })

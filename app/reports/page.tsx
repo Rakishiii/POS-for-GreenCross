@@ -39,6 +39,8 @@ export default function ReportsPage() {
   const [report, setReport] = useState<MonthlyReport | null>(null)
   const [loading, setLoading] = useState(true)
   const [exporting, setExporting] = useState(false)
+  // Shown inside the archive card, next to the button (the page-top message is out of view there).
+  const [exportResult, setExportResult] = useState<{ tone: 'success' | 'error'; text: string } | null>(null)
   const [message, setMessage] = useState('')
   const [messageTone, setMessageTone] = useState<'success' | 'error'>('success')
 
@@ -77,7 +79,7 @@ export default function ReportsPage() {
     if (currentUser?.role !== 'Admin') return
 
     setExporting(true)
-    setMessage('')
+    setExportResult(null)
     try {
       const response = await fetch('/api/reports/monthly/export', {
         method: 'POST',
@@ -88,11 +90,9 @@ export default function ReportsPage() {
       })
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || 'Archive export failed')
-      setMessageTone('success')
-      setMessage(`Archive saved as ${data.file.name}. No sales were deleted.`)
+      setExportResult({ tone: 'success', text: `Exported to ${data.file.name} in the Backups folder. No sales were deleted.` })
     } catch (error) {
-      setMessageTone('error')
-      setMessage(error instanceof Error ? error.message : 'Archive export failed')
+      setExportResult({ tone: 'error', text: error instanceof Error ? error.message : 'Archive export failed' })
     } finally {
       setExporting(false)
     }
@@ -213,6 +213,11 @@ export default function ReportsPage() {
                 <p className="mt-1 text-sm text-slate-600">
                   Export a compressed copy to the Backups folder. Live sales and audit records remain unchanged.
                 </p>
+                {exportResult && (
+                  <p role="status" className={`mt-2 text-sm font-semibold ${exportResult.tone === 'success' ? 'text-emerald-800' : 'text-red-700'}`}>
+                    {exportResult.text}
+                  </p>
+                )}
               </div>
               <button
                 type="button"

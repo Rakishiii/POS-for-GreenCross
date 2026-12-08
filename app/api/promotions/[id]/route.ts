@@ -1,6 +1,8 @@
 import { prisma } from '@/lib/prisma'
 import { NextRequest, NextResponse } from 'next/server'
 import { parsePromotionRule, serializePromotionRule, isPromotionActive } from '@/lib/promotions'
+import { promotionValueError } from '@/lib/promotions'
+import { fixedPromotionPriceError, promotionDateRange } from '@/lib/promotion-dates'
 import { requireAdmin } from '@/lib/server-auth'
 
 function parseId(rawId: string) {
@@ -30,15 +32,36 @@ export async function PUT(
       return NextResponse.json({ error: 'Promotion not found' }, { status: 404 })
     }
 
+    const nextType = data.type !== undefined ? String(data.type) : existingPromotion.type
+    if (!['percent', 'fixed', 'bogo'].includes(nextType)) {
+      return NextResponse.json({ error: 'Promotion type must be percent, fixed, or bogo' }, { status: 400 })
+    }
+    const nextValue = data.value !== undefined ? data.value : existingPromotion.value
+    const valueError = promotionValueError(nextType, nextValue)
+    if (valueError) return NextResponse.json({ error: valueError }, { status: 400 })
+    const dates = promotionDateRange(data.start_date, data.end_date)
+    if (dates.start === undefined || dates.end === undefined) {
+      return NextResponse.json({ error: 'Enter valid start and end dates.' }, { status: 400 })
+    }
+    const nextStart = data.start_date !== undefined ? dates.start : existingPromotion.start_date
+    const nextEnd = data.end_date !== undefined ? dates.end : existingPromotion.end_date
+    if (nextStart && nextEnd && nextEnd < nextStart) {
+      return NextResponse.json({ error: 'The end date must be on or after the start date.' }, { status: 400 })
+    }
+    const targetBatchIds = (await prisma.promotionTarget.findMany({ where: { promotion_id: promotionId }, select: { batch_id: true } }))
+      .map((target) => target.batch_id)
+    const priceError = await fixedPromotionPriceError(nextType, nextValue, targetBatchIds)
+    if (priceError) return NextResponse.json({ error: priceError }, { status: 400 })
+
     const updatedPromotion = await prisma.promotion.update({
       where: { id: promotionId },
       data: {
         name: data.name !== undefined ? String(data.name).trim() : existingPromotion.name,
-        type: data.type !== undefined ? String(data.type) : existingPromotion.type,
-        value: data.value !== undefined ? (data.value === '' || data.value === null ? null : Number(data.value)) : existingPromotion.value,
+        type: nextType,
+        value: nextType === 'bogo' ? null : Number(nextValue),
         rule: data.rule !== undefined ? serializePromotionRule(data.rule) : existingPromotion.rule,
-        start_date: data.start_date !== undefined ? (data.start_date ? new Date(data.start_date) : null) : existingPromotion.start_date,
-        end_date: data.end_date !== undefined ? (data.end_date ? new Date(data.end_date) : null) : existingPromotion.end_date,
+        start_date: nextStart,
+        end_date: nextEnd,
         active: data.active !== undefined ? Boolean(data.active) : existingPromotion.active,
       },
       include: {

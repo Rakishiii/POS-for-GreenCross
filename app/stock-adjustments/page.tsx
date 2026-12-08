@@ -88,6 +88,10 @@ export default function StockAdjustmentsPage() {
   const [notes, setNotes] = useState('')
   const [message, setMessage] = useState('')
   const [messageTone, setMessageTone] = useState<'success' | 'error'>('success')
+  // The message sits at the top of the page, far from the Save button: bring it into view.
+  useEffect(() => {
+    if (message) document.getElementById('adjustment-message')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }, [message])
 
   useEffect(() => {
     const user = getStoredUser()
@@ -253,6 +257,8 @@ export default function StockAdjustmentsPage() {
 
       {message && (
         <div
+          id="adjustment-message"
+          role="status"
           className={`rounded-lg border px-4 py-3 text-sm font-medium ${
  messageTone === 'success'
  ? 'border-emerald-200 bg-emerald-50 text-emerald-900'

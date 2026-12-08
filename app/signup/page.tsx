@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { type FormEvent, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { getStoredUser, setStoredUser } from '@/lib/session'
+import { STORE_NAME } from '@/lib/store'
 
 export default function SignupPage() {
   const router = useRouter()
@@ -75,7 +76,7 @@ export default function SignupPage() {
     <div className="flex min-h-screen items-center justify-center bg-[radial-gradient(circle_at_top,_rgba(16,185,129,0.18),_transparent_38%),linear-gradient(180deg,_#f8fffb_0%,_#edfdf4_100%)] px-4 py-10">
       <div className="w-full max-w-md border border-emerald-100 bg-white/95 p-6 shadow-[0_18px_60px_rgba(15,23,42,0.12)]">
         <p className="text-xs font-semibold text-emerald-700">
-          GreenCross Pharmacy POS
+          {STORE_NAME} POS
         </p>
         <h1 className="mt-2">Create Account</h1>
         <p className="mt-1 text-sm text-slate-600">Add a staff login with name, email, and password.</p>

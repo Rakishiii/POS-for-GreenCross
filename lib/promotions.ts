@@ -54,3 +54,19 @@ export function isWithinDays(date: Date, days: number) {
   const diffDays = diffMs / (1000 * 60 * 60 * 24)
   return diffDays >= 0 && diffDays <= days
 }
+
+/** Why a promotion's discount value is not allowed, or null. Same rule on the form and the server. */
+export function promotionValueError(type: string, value: unknown) {
+  if (type === 'bogo') return null
+  const amount = Number(value)
+  if (value === null || value === undefined || value === '' || !Number.isFinite(amount)) return 'Enter the discount.'
+  if (type === 'percent' && (amount <= 0 || amount >= 100)) return 'Enter a percent from 1 to 99.'
+  if (type === 'fixed' && amount <= 0) return 'Enter a discount amount above ₱0.'
+  return null
+}
+
+/** Why start/end dates are not allowed, or null. Dates are YYYY-MM-DD; the end date is inclusive. */
+export function promotionDatesError(start: string | null | undefined, end: string | null | undefined) {
+  if (start && end && end < start) return 'The end date must be on or after the start date.'
+  return null
+}

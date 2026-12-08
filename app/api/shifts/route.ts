@@ -1,7 +1,7 @@
 import { prisma } from '@/lib/prisma'
 import { getAuditActorLabel } from '@/lib/audit'
 import { requireManager } from '@/lib/server-auth'
-import { parseShiftBusinessDay } from '@/lib/shift-date'
+import { getLocalDateInputValue, parseShiftBusinessDay } from '@/lib/shift-date'
 import { calculateDaySummary } from '@/lib/shift-summary'
 import { NextRequest, NextResponse } from 'next/server'
 
@@ -33,6 +33,15 @@ export async function POST(request: NextRequest) {
     const summary = await calculateDaySummary(start, end)
     const cashExpected = openingCash + summary.cashExpected
     const actorLabel = getAuditActorLabel(request)
+    // A double click (or a retried request) must not save the same close twice.
+    const justSaved = await prisma.shiftClose.findFirst({
+      where: { user_id: access.actor.id, opened_at: start, created_at: { gte: new Date(Date.now() - 15_000) } },
+      select: { id: true },
+    })
+    if (justSaved) {
+      return NextResponse.json({ error: 'This shift close was just saved. Check the history below.' }, { status: 409 })
+    }
+
     const shiftClose = await prisma.$transaction(async (tx) => {
       const saved = await tx.shiftClose.create({
         data: {
@@ -56,7 +65,7 @@ export async function POST(request: NextRequest) {
       await tx.medicineAuditLog.create({
         data: {
           medicine_id: null,
-          medicine_name: `Shift close ${start.toISOString().slice(0, 10)}`,
+          medicine_name: `Shift close ${getLocalDateInputValue(start)}`,
           action: 'SHIFT_CLOSE',
           user_type: actorLabel,
           changes: JSON.stringify({

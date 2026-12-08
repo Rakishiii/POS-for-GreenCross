@@ -68,6 +68,19 @@ async function createAutoBatch(tx: any, medicineId: number, quantity: number, no
   })
 }
 
+/** What an undo puts back, in the same { old, new } shape the audit page shows, e.g. selling price 22 -> 20. */
+function describeUndo(changes: AuditChanges) {
+  if (changes.deleted_medicine) return { status: { old: 'deleted', new: 'restored' } }
+  const reversed: Record<string, { old: unknown; new: unknown }> = {}
+  for (const [key, value] of Object.entries(changes as Record<string, unknown>)) {
+    if (value && typeof value === 'object' && 'old' in value && 'new' in value) {
+      const change = value as { old: unknown; new: unknown }
+      reversed[key] = { old: change.new, new: change.old }
+    }
+  }
+  return reversed
+}
+
 async function rollbackMedicineEdit(tx: any, log: { medicine_id: number | null; changes: string }) {
   const changes = parseChanges(log.changes)
   if (!log.medicine_id) {
@@ -347,7 +360,8 @@ export async function POST(
           medicine_name: log.medicine_name,
           action: 'UNDO',
           user_type: getAuditActorLabel(request),
-          changes: JSON.stringify({ undone_log_id: logId, undone_action: log.action }),
+          // undone_log_id must stay first: repeat-undo detection looks for it at the start.
+          changes: JSON.stringify({ undone_log_id: logId, undone_action: log.action, ...describeUndo(changes) }),
         },
       })
     })

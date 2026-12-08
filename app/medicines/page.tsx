@@ -13,8 +13,23 @@ export default function MedicinesPage() {
 
   const canManage = ['Pharmacist', 'Manager', 'Admin'].includes(currentUser?.role || '')
 
+  // Add/Edit product and Add batch come back here with what was saved.
+  const [savedMessage, setSavedMessage] = useState('')
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const saved = params.get('saved')
+    if (saved) setSavedMessage(`Product saved: ${saved}.`)
+    else if (params.get('batch') === 'added') setSavedMessage('Batch added. Stock is updated.')
+  }, [])
+
   return (
     <div>
+      {savedMessage && (
+        <p role="status" className="mb-4 flex items-center justify-between gap-3 rounded-md border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-900">
+          {savedMessage}
+          <button type="button" onClick={() => setSavedMessage('')} className="text-sm font-bold underline underline-offset-4">Dismiss</button>
+        </p>
+      )}
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1>Products</h1>
