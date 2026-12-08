@@ -9,6 +9,7 @@ import { getPriceByMode, usePriceMode } from '@/lib/pricing'
 import { formatCurrency, getGenericDisplay, parseGenericNames } from '@/lib/format'
 import { roleAtLeast } from '@/lib/roles'
 import { maxSaleDiscountPercent, saleDiscountError } from '@/lib/discounts'
+import { fuzzyScore } from '@/lib/fuzzy-search'
 import {
   OFFLINE_QUEUE_EVENT,
   applySaleToMedicineCache,
@@ -260,8 +261,8 @@ export default function POSPage() {
     [medicines]
   )
 
-  const searchResults = useMemo(() => {
-    if (!debouncedQuery) return []
+  const { searchResults, isFuzzyResult } = useMemo(() => {
+    if (!debouncedQuery) return { searchResults: [] as Medicine[], isFuzzyResult: false }
     const results: Medicine[] = []
     for (const entry of searchIndex) {
       if (entry.haystack.includes(debouncedQuery)) {
@@ -269,7 +270,16 @@ export default function POSPage() {
         if (results.length >= MAX_SEARCH_RESULTS) break
       }
     }
-    return results
+    if (results.length > 0 || debouncedQuery.length < 4) return { searchResults: results, isFuzzyResult: false }
+
+    // Nothing spelled exactly like that: fall back to close spellings, fewest typos first.
+    const close = searchIndex
+      .map((entry) => ({ entry, score: fuzzyScore(debouncedQuery, entry.haystack.split(/\s+/)) }))
+      .filter((match): match is { entry: IndexedMedicine; score: number } => match.score !== null)
+      .sort((a, b) => a.score - b.score)
+      .slice(0, MAX_SEARCH_RESULTS)
+      .map((match) => match.entry.medicine)
+    return { searchResults: close, isFuzzyResult: close.length > 0 }
   }, [debouncedQuery, searchIndex])
 
   const getPromotionLabel = useCallback((promotion: AppliedPromotion | null | undefined) => {
@@ -664,6 +674,9 @@ export default function POSPage() {
             </p>
           )}
 
+          {isFuzzyResult && (
+            <p className="text-sm text-slate-600">No exact match for &quot;{debouncedQuery}&quot;. Showing close spellings.</p>
+          )}
           {searchResults.length > 0 && (
             <ul className="card divide-y divide-slate-200 lg:max-h-[62vh] lg:overflow-y-auto">
               {searchResults.map((medicine) => {
