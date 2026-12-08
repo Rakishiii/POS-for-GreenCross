@@ -193,7 +193,7 @@ export async function PUT(request: NextRequest, { params }: { params: { id: stri
             select: { quantity_in_stock: true },
           })
           if (!medicine || medicine.quantity_in_stock < stockDiff) {
-            throw new StockError(`Insufficient stock for ${item.medicine.medicine_name}`)
+            throw new StockError(`Only ${medicine?.quantity_in_stock ?? 0} more of ${item.medicine.medicine_name} in stock.`)
           }
 
           try {

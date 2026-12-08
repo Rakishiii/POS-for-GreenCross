@@ -415,6 +415,18 @@ export default function SalesPage() {
                     >
                       {editingId === sale.id ? 'Save' : 'Edit'}
                     </button>
+                    {editingId === sale.id && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingId(null)
+                          setEditedQuantities({})
+                        }}
+                        className="btn-secondary"
+                      >
+                        Cancel
+                      </button>
+                    )}
                     <button
                       onClick={() => voidSale(sale.id)}
                       disabled={editingId === sale.id}
@@ -474,7 +486,7 @@ export default function SalesPage() {
                           </td>
                           <td className="px-3 py-2 text-right text-slate-700">{formatCurrency(item.price)}</td>
                           <td className="px-3 py-2 text-right font-medium text-slate-800">
-                            {formatCurrency(item.quantity * item.price)}
+                            {formatCurrency((editingId === sale.id ? Number(activeQuantity) || 0 : item.quantity) * item.price)}
                           </td>
                         </tr>
                       )
@@ -482,6 +494,20 @@ export default function SalesPage() {
                   </tbody>
                 </table>
               </div>
+
+              {editingId === sale.id && (() => {
+                // Same math as the server: new line totals minus the sale's peso discount.
+                const newTotal = Math.max(
+                  sale.items.reduce((sum, item) => sum + (Number(editedQuantities[String(item.id)] ?? item.quantity) || 0) * item.price, 0) - sale.discountAmount,
+                  0,
+                )
+                return (
+                  <p className="mt-2 text-right text-sm font-semibold text-slate-800">
+                    New total {formatCurrency(newTotal)}
+                    <span className="ml-1 font-normal text-slate-500">(was {formatCurrency(sale.finalAmount)})</span>
+                  </p>
+                )
+              })()}
 
               <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
                 <span>Payment: {sale.paymentMethod}</span>
