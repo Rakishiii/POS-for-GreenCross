@@ -32,6 +32,7 @@ type ShiftSummary = {
     id: number
     closed_at: string
     cashier_name: string | null
+    opening_cash: number
     cash_expected: number
     cash_counted: number
     cash_difference: number
@@ -56,6 +57,7 @@ export default function ShiftClosePage() {
   const [loading, setLoading] = useState(true)
   const [closing, setClosing] = useState(false)
   const [date, setDate] = useState(() => getLocalDateInputValue())
+  const [openingCash, setOpeningCash] = useState('')
   const [cashCounted, setCashCounted] = useState('')
   const [notes, setNotes] = useState('')
   const [message, setMessage] = useState('')
@@ -86,7 +88,7 @@ export default function ShiftClosePage() {
       const data = await response.json()
       if (!response.ok) throw new Error(data.error || 'Failed to load shift summary')
       setSummary(data)
-      setCashCounted(String(data.cashExpected ?? 0))
+      setCashCounted('')
     } catch (error) {
       setMessageTone('error')
       setMessage(error instanceof Error ? error.message : 'Failed to load shift summary')
@@ -104,9 +106,15 @@ export default function ShiftClosePage() {
     }
 
     const counted = Number(cashCounted)
-    if (!Number.isFinite(counted) || counted < 0) {
+    if (cashCounted.trim() === '' || !Number.isFinite(counted) || counted < 0) {
       setMessageTone('error')
       setMessage('Enter a valid cash counted amount before closing the shift.')
+      return
+    }
+    const opening = openingCash.trim() === '' ? 0 : Number(openingCash)
+    if (!Number.isFinite(opening) || opening < 0) {
+      setMessageTone('error')
+      setMessage('Enter a valid opening cash amount, or leave it blank for none.')
       return
     }
 
@@ -120,6 +128,7 @@ export default function ShiftClosePage() {
         },
         body: JSON.stringify({
           date,
+          opening_cash: opening,
           cash_counted: counted,
           notes,
         }),
@@ -138,7 +147,10 @@ export default function ShiftClosePage() {
     }
   }
 
-  const difference = Number(cashCounted || 0) - (summary?.cashExpected || 0)
+  const openingAmount = Number(openingCash) || 0
+  const cashExpected = openingAmount + (summary?.cashExpected || 0)
+  // No difference until the drawer has actually been counted.
+  const difference = cashCounted.trim() === '' ? null : Number(cashCounted || 0) - cashExpected
 
   if (!currentUser || !canCloseShift(currentUser)) return null
 
@@ -189,7 +201,10 @@ export default function ShiftClosePage() {
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <div className="dash-stat-card p-4">
               <p className="text-xs font-semibold text-slate-500">Cash expected</p>
-              <p className="mt-1 text-2xl font-bold text-slate-900">{formatCurrency(summary.cashExpected)}</p>
+              <p className="mt-1 text-2xl font-bold text-slate-900">{formatCurrency(cashExpected)}</p>
+              <p className="mt-1 text-xs text-slate-500">
+                {formatCurrency(openingAmount)} opening + {formatCurrency(summary.cashExpected)} cash sales
+              </p>
             </div>
             <div className="dash-stat-card p-4">
               <p className="text-xs font-semibold text-slate-500">Non-cash</p>
@@ -210,6 +225,18 @@ export default function ShiftClosePage() {
             <div className="card p-4">
               <h2 className="text-base font-semibold text-slate-900">Close drawer</h2>
               <label className="mt-3 block text-sm font-semibold text-slate-800">
+                Opening cash
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={openingCash}
+                  onChange={(event) => setOpeningCash(event.target.value)}
+                  placeholder="Cash in the drawer at the start of the day"
+                  className="input-field mt-1"
+                />
+              </label>
+              <label className="mt-3 block text-sm font-semibold text-slate-800">
                 Cash counted
                 <input
                   type="number"
@@ -223,8 +250,8 @@ export default function ShiftClosePage() {
               <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
                 <div className="flex justify-between">
                   <span className="text-slate-600">Difference</span>
-                  <span className={difference === 0 ? 'font-semibold text-emerald-700' : 'font-semibold text-red-700'}>
-                    {formatCurrency(difference)}
+                  <span className={difference === null ? 'font-semibold text-slate-500' : difference === 0 ? 'font-semibold text-emerald-700' : 'font-semibold text-red-700'}>
+                    {difference === null ? '—' : formatCurrency(difference)}
                   </span>
                 </div>
               </div>
@@ -295,6 +322,7 @@ export default function ShiftClosePage() {
                     <tr>
                       <th className="px-4 py-3">Saved</th>
                       <th className="px-4 py-3">Staff</th>
+                      <th className="px-4 py-3 text-right">Opening</th>
                       <th className="px-4 py-3 text-right">Expected</th>
                       <th className="px-4 py-3 text-right">Counted</th>
                       <th className="px-4 py-3 text-right">Difference</th>
@@ -312,6 +340,7 @@ export default function ShiftClosePage() {
                           })}
                         </td>
                         <td className="px-4 py-3 text-slate-700">{close.cashier_name || 'Unknown'}</td>
+                        <td className="px-4 py-3 text-right text-slate-700">{formatCurrency(close.opening_cash)}</td>
                         <td className="px-4 py-3 text-right text-slate-700">{formatCurrency(close.cash_expected)}</td>
                         <td className="px-4 py-3 text-right text-slate-700">{formatCurrency(close.cash_counted)}</td>
                         <td

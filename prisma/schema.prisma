@@ -218,6 +218,7 @@ model ShiftClose {
   closed_at       DateTime @default(now())
   cashier_name    String?
   user_id         Int?
+  opening_cash    Float    @default(0) // Cash in the drawer at the start of the day
   cash_expected   Float    @default(0)
   cash_counted    Float    @default(0)
   cash_difference Float    @default(0)

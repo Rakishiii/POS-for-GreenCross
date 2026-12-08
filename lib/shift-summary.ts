@@ -68,6 +68,7 @@ export function getShiftCloseHistory(start: Date, end: Date) {
       opened_at: true,
       closed_at: true,
       cashier_name: true,
+      opening_cash: true,
       cash_expected: true,
       cash_counted: true,
       cash_difference: true,

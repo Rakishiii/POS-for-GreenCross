@@ -56,7 +56,7 @@ export default async function PrintShiftClosePage({ searchParams }: { searchPara
         items={[
           ['Total sales', formatCurrency(summary.totalSales)],
           ['Transactions', formatNumber(summary.transactionCount)],
-          ['Cash expected', formatCurrency(summary.cashExpected)],
+          ['Cash sales', formatCurrency(summary.cashExpected)],
           ['Non-cash (GCash etc.)', formatCurrency(summary.nonCashTotal)],
           ['Discounts', formatCurrency(summary.totalDiscounts)],
           ['Voided', `${formatNumber(summary.voidedCount)} · ${formatCurrency(summary.voidedSales)}`],
@@ -69,6 +69,10 @@ export default async function PrintShiftClosePage({ searchParams }: { searchPara
         <PrintSection title="Cash drawer (latest close)">
           <table className="print-table" style={{ maxWidth: 420 }}>
             <tbody>
+              <tr>
+                <td>Opening cash</td>
+                <td className="num">{formatCurrency(latestClose.opening_cash)}</td>
+              </tr>
               <tr>
                 <td>Cash expected</td>
                 <td className="num">{formatCurrency(latestClose.cash_expected)}</td>

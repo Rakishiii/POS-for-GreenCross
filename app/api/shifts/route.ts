@@ -24,7 +24,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Cash counted must be a valid amount' }, { status: 400 })
     }
 
+    // Blank opening cash means the drawer started empty.
+    const openingCash = body?.opening_cash === undefined || body?.opening_cash === '' ? 0 : Number(body.opening_cash)
+    if (!Number.isFinite(openingCash) || openingCash < 0) {
+      return NextResponse.json({ error: 'Opening cash must be a valid amount' }, { status: 400 })
+    }
+
     const summary = await calculateDaySummary(start, end)
+    const cashExpected = openingCash + summary.cashExpected
     const actorLabel = getAuditActorLabel(request)
     const shiftClose = await prisma.$transaction(async (tx) => {
       const saved = await tx.shiftClose.create({
@@ -32,9 +39,10 @@ export async function POST(request: NextRequest) {
           opened_at: start,
           cashier_name: access.actor.name || null,
           user_id: access.actor.id,
-          cash_expected: summary.cashExpected,
+          opening_cash: openingCash,
+          cash_expected: cashExpected,
           cash_counted: cashCounted,
-          cash_difference: cashCounted - summary.cashExpected,
+          cash_difference: cashCounted - cashExpected,
           non_cash_total: summary.nonCashTotal,
           total_sales: summary.totalSales,
           total_discounts: summary.totalDiscounts,
@@ -52,9 +60,10 @@ export async function POST(request: NextRequest) {
           action: 'SHIFT_CLOSE',
           user_type: actorLabel,
           changes: JSON.stringify({
-            cash_expected: { old: 0, new: summary.cashExpected },
+            opening_cash: { old: 0, new: openingCash },
+            cash_expected: { old: 0, new: cashExpected },
             cash_counted: { old: 0, new: cashCounted },
-            cash_difference: { old: 0, new: cashCounted - summary.cashExpected },
+            cash_difference: { old: 0, new: cashCounted - cashExpected },
             total_sales: { old: 0, new: summary.totalSales },
             voided_sales: { old: 0, new: summary.voidedSales },
           }),
