@@ -7,6 +7,7 @@ import { buildPaginationMeta, parsePagination } from '@/lib/pagination'
 import { normalizeProductDetails } from '@/lib/product-types'
 import { parseGenericNames } from '@/lib/format'
 import { buildMedicineWhere } from '@/lib/medicine-query'
+import { findDuplicateProduct } from '@/lib/duplicate-product'
 
 function withGenericNames<T extends { generic_names: string | null }>(medicine: T) {
   const names = parseGenericNames(medicine.generic_names)
@@ -141,17 +142,7 @@ export async function POST(request: NextRequest) {
 
     // Warn before creating a second copy of an existing product; the user can confirm to add it anyway.
     if (!data.confirm_duplicate) {
-      const normalize = (value: unknown) => String(value ?? '').toLowerCase().replace(/\s+/g, '')
-      // SQLite LIKE (Prisma contains) is case-insensitive, so this narrows the rows before the exact compare.
-      const candidates = await prisma.medicine.findMany({
-        where: { is_active: true, medicine_name: { contains: String(data.medicine_name).trim() } },
-        select: { id: true, medicine_name: true, strength: true, dosage_form: true, quantity_in_stock: true },
-      })
-      const duplicate = candidates.find((candidate) =>
-        normalize(candidate.medicine_name) === normalize(data.medicine_name) &&
-        normalize(candidate.strength) === normalize(productDetails.value.strength) &&
-        normalize(candidate.dosage_form) === normalize(productDetails.value.dosage_form)
-      )
+      const duplicate = await findDuplicateProduct({ medicine_name: data.medicine_name, ...productDetails.value })
       if (duplicate) {
         return NextResponse.json({ error: 'This product already exists', duplicate }, { status: 409 })
       }

@@ -3,6 +3,7 @@ import { syncMedicineFromBatches } from '@/lib/batch-stock'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireManager } from '@/lib/server-auth'
 import { getAuditActorLabel } from '@/lib/audit'
+import { findDuplicateProduct } from '@/lib/duplicate-product'
 
 type AuditChangeEntry = {
   old: unknown
@@ -307,6 +308,21 @@ export async function POST(
     })
     if (alreadyUndone) {
       return NextResponse.json({ error: 'This change was already undone.' }, { status: 400 })
+    }
+
+    // Restoring a deleted product that was added again since would leave two copies.
+    if (changes.deleted_medicine) {
+      const deleted = changes.deleted_medicine
+      const duplicate = await findDuplicateProduct(
+        { medicine_name: deleted.name, strength: deleted.strength, dosage_form: deleted.dosage_form },
+        log.medicine_id,
+      )
+      if (duplicate) {
+        return NextResponse.json(
+          { error: `${duplicate.medicine_name} ${duplicate.strength} is already in the product list, so restoring it would make a duplicate.` },
+          { status: 400 },
+        )
+      }
     }
 
     await prisma.$transaction(async (tx) => {

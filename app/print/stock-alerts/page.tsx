@@ -102,7 +102,8 @@ export default async function PrintStockAlertsPage({ searchParams }: { searchPar
     >
       <PrintSummary
         items={[
-          ['Low stock items', formatNumber(lowStock.length)],
+          ['Out of stock', formatNumber(lowStock.filter((medicine) => medicine.quantity_in_stock <= 0).length)],
+          ['Low stock items', formatNumber(lowStock.filter((medicine) => medicine.quantity_in_stock > 0).length)],
           ['Near-expiry batches', formatNumber(nearExpiry.length)],
           ['Expired batches', formatNumber(expired.length)],
           ['Expired value (cost)', formatCurrency(expiredValue)],
@@ -120,7 +121,7 @@ export default async function PrintStockAlertsPage({ searchParams }: { searchPar
         {batchTable(nearExpiry, 'No batches expiring in this window.')}
       </PrintSection>
 
-      <PrintSection title="Reorder list" note="Products at or below their reorder level.">
+      <PrintSection title="Reorder list" note="Products out of stock or at or below their reorder level.">
         <table className="print-table">
           <thead>
             <tr>
@@ -143,7 +144,7 @@ export default async function PrintStockAlertsPage({ searchParams }: { searchPar
                   {medicine.strength && medicine.strength !== 'N/A' && ` ${medicine.strength}`}
                 </td>
                 <td>{medicine.supplier?.supplier_name || '-'}</td>
-                <td className="num">{formatNumber(medicine.quantity_in_stock)}</td>
+                <td className="num">{medicine.quantity_in_stock <= 0 ? <strong>Out</strong> : formatNumber(medicine.quantity_in_stock)}</td>
                 <td className="num">{formatNumber(medicine.reorder_level)}</td>
                 <td className="num">{formatNumber(Math.max(0, medicine.reorder_level - medicine.quantity_in_stock))}</td>
                 <td />

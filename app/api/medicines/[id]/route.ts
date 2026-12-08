@@ -4,6 +4,7 @@ import { parseIntegerInRange } from '@/lib/validation'
 import { getAuditActorLabel } from '@/lib/audit'
 import { requireMinimumRole } from '@/lib/server-auth'
 import { normalizeProductDetails } from '@/lib/product-types'
+import { findDuplicateProduct } from '@/lib/duplicate-product'
 
 export async function PUT(
   request: NextRequest,
@@ -46,6 +47,14 @@ export async function PUT(
     const reorderLevel = parseIntegerInRange(data.reorder_level, 'Reorder level')
     if ('error' in reorderLevel) {
       return NextResponse.json({ error: reorderLevel.error }, { status: 400 })
+    }
+
+    // Renaming or changing strength/form into another existing product needs the same confirmation as adding one.
+    if (!data.confirm_duplicate) {
+      const duplicate = await findDuplicateProduct({ medicine_name: data.medicine_name, ...productDetails.value }, id)
+      if (duplicate) {
+        return NextResponse.json({ error: 'This product already exists', duplicate }, { status: 409 })
+      }
     }
 
     const activeBatches = await prisma.batch.findMany({

@@ -42,12 +42,14 @@ export default async function PrintInventoryPage({ searchParams }: { searchParam
   let totalUnits = 0
   let stockValueAtCost = 0
   let lowStockCount = 0
+  let outOfStockCount = 0
   for (const medicine of medicines) {
     totalUnits += medicine.quantity_in_stock
     stockValueAtCost += medicine.batches.length
       ? medicine.batches.reduce((sum, batch) => sum + batch.quantity_remaining * batch.cost_price, 0)
       : medicine.quantity_in_stock * medicine.cost_price
-    if (medicine.quantity_in_stock <= medicine.reorder_level) lowStockCount += 1
+    if (medicine.quantity_in_stock <= 0) outOfStockCount += 1
+    else if (medicine.quantity_in_stock <= medicine.reorder_level) lowStockCount += 1
   }
 
   const columns = countSheet ? 10 : 9
@@ -67,6 +69,7 @@ export default async function PrintInventoryPage({ searchParams }: { searchParam
           ['Products', formatNumber(medicines.length)],
           ['Units in stock', formatNumber(totalUnits)],
           ['Stock value (cost)', formatCurrency(stockValueAtCost)],
+          ['Out of stock', formatNumber(outOfStockCount)],
           ['Low stock items', formatNumber(lowStockCount)],
         ]}
       />
@@ -107,7 +110,7 @@ export default async function PrintInventoryPage({ searchParams }: { searchParam
                 <td className="num">{formatCurrency(medicine.cost_price)}</td>
                 <td className="num">
                   <strong>{formatNumber(medicine.quantity_in_stock)}</strong>
-                  {low && <div className="text-[10px] font-semibold">LOW</div>}
+                  {low && <div className="text-[10px] font-semibold">{medicine.quantity_in_stock <= 0 ? 'OUT' : 'LOW'}</div>}
                 </td>
                 <td className="num">{formatNumber(medicine.reorder_level)}</td>
                 <td>

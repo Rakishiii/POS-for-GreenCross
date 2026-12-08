@@ -922,9 +922,9 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
         open={pendingDuplicate !== null}
         title="This product already exists"
         message={pendingDuplicate
-          ? `${pendingDuplicate.duplicate.medicine_name} ${pendingDuplicate.duplicate.strength} (${pendingDuplicate.duplicate.dosage_form}) is already in the list with ${pendingDuplicate.duplicate.quantity_in_stock} in stock. To add more stock, use Add Batch instead. Add it as a separate product anyway?`
+          ? `${pendingDuplicate.duplicate.medicine_name} ${pendingDuplicate.duplicate.strength} (${pendingDuplicate.duplicate.dosage_form}) is already in the list with ${pendingDuplicate.duplicate.quantity_in_stock} in stock. ${medicine ? 'Save this product with the same details anyway?' : 'To add more stock, use Add Batch instead. Add it as a separate product anyway?'}`
           : ''}
-        confirmLabel="Add anyway"
+        confirmLabel={medicine ? 'Save anyway' : 'Add anyway'}
         loading={loading}
         onConfirm={() => {
           const pending = pendingDuplicate
