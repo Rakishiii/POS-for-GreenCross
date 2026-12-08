@@ -1,6 +1,8 @@
 import { prisma } from '@/lib/prisma'
 import { NextRequest, NextResponse } from 'next/server'
 import { saleDiscountError } from '@/lib/discounts'
+import { allowedUnitPrices, isAllowedLinePrice } from '@/lib/sale-pricing'
+import { isPromotionActive } from '@/lib/promotions'
 import { Prisma } from '@prisma/client'
 import { buildPaginationMeta, parsePagination } from '@/lib/pagination'
 import { getSalesDateRange } from '@/lib/dates'
@@ -156,6 +158,31 @@ export async function POST(request: NextRequest) {
       throw new SaleError('Sale totals are invalid.')
     }
     if (!paymentMethod) throw new SaleError('Payment method is required.')
+
+    // Each line's price must be a real price for that batch and role (SRP for cashiers), never what the browser made up.
+    // shortcut: a sale queued offline is rejected here if its price changed before it synced.
+    const priceFields = { selling_price: true, reseller_price: true, wholesaler_price: true } as const
+    const [priceMedicines, priceBatches, priceTargets] = await Promise.all([
+      prisma.medicine.findMany({ where: { id: { in: items.map((item) => item.medicine_id) } }, select: { id: true, medicine_name: true, ...priceFields } }),
+      prisma.batch.findMany({ where: { id: { in: items.flatMap((item) => (item.batch_id ? [item.batch_id] : [])) } }, select: { id: true, medicine_id: true, ...priceFields } }),
+      prisma.promotionTarget.findMany({
+        where: { batch_id: { in: items.flatMap((item) => (item.batch_id ? [item.batch_id] : [])) } },
+        select: { batch_id: true, promotion: { select: { type: true, value: true, active: true, start_date: true, end_date: true } } },
+      }),
+    ])
+    for (const item of items) {
+      const medicine = priceMedicines.find((entry) => entry.id === item.medicine_id)
+      if (!medicine) throw new SaleError(`Product with ID ${item.medicine_id} not found`)
+      const batch = item.batch_id ? priceBatches.find((entry) => entry.id === item.batch_id && entry.medicine_id === item.medicine_id) ?? null : null
+      if (item.batch_id && !batch) throw new SaleError(`Batch not found for ${medicine.medicine_name}.`)
+      const promotions = priceTargets
+        .filter((target) => target.batch_id === item.batch_id && isPromotionActive(target.promotion))
+        .map((target) => target.promotion)
+      const allowed = allowedUnitPrices({ medicine, batch, promotions, role: actor.role })
+      if (!isAllowedLinePrice(item.price, item.discount_percent, allowed)) {
+        throw new SaleError(`The price of ${medicine.medicine_name} has changed or is not allowed. Remove it and add it again.`)
+      }
+    }
 
     // Re-check the screen's math and the role's discount limit; never trust the totals the browser sends.
     const itemsSubtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0)
