@@ -210,6 +210,32 @@ export default function POSPage() {
     }
   }, [requiresCustomerName])
 
+  // Keep the sale in progress on this device, per user, so a reload or a menu click doesn't lose it.
+  // shortcut: restored lines keep the price from when they were added; the server still re-checks stock and totals.
+  const cartStorageKey = currentUser ? `pos-cart:${currentUser.id}` : null
+  const cartRestored = useRef(false)
+  useEffect(() => {
+    if (!cartStorageKey || cartRestored.current) return
+    cartRestored.current = true
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(cartStorageKey) || 'null')
+      if (saved && Array.isArray(saved.cart) && saved.cart.length > 0) {
+        setCart(saved.cart)
+        setDiscountType(saved.discountType ?? 'none')
+        setCustomDiscount(saved.customDiscount ?? '0')
+        setPaymentMethod(saved.paymentMethod ?? 'Cash')
+        setCustomerName(saved.customerName ?? '')
+      }
+    } catch {
+      window.localStorage.removeItem(cartStorageKey)
+    }
+  }, [cartStorageKey])
+  useEffect(() => {
+    if (!cartStorageKey || !cartRestored.current) return
+    if (cart.length === 0) window.localStorage.removeItem(cartStorageKey)
+    else window.localStorage.setItem(cartStorageKey, JSON.stringify({ cart, discountType, customDiscount, paymentMethod, customerName }))
+  }, [cart, cartStorageKey, customDiscount, customerName, discountType, paymentMethod])
+
   useEffect(() => {
     if (!canSelectBatch) {
       setSelectedBatchByMedicineId({})
@@ -315,6 +341,33 @@ export default function POSPage() {
     }
   }, [promotionsMap])
 
+  const noteStockLimit = useCallback((name: string, available: number) => {
+    const message = `Only ${available} of ${name} in stock. Quantity set to ${available}.`
+    setAlerts((prev) => (prev.includes(message) ? prev : [...prev, message]))
+  }, [])
+
+  // The regular (non-promo) way to sell a product: chosen batch, else earliest expiry.
+  const getRegularOption = useCallback((medicine: Medicine) => {
+    const stockBreakdown = getStockBreakdown(medicine)
+    const selectedBatchId = Number(selectedBatchByMedicineId[medicine.id] || 0) || null
+    const selectedRegularBatch = selectedBatchId
+      ? stockBreakdown.regularBatches.find((batch) => batch.id === selectedBatchId) ?? null
+      : null
+    const regularBatch = selectedRegularBatch ?? stockBreakdown.regularBatches[0] ?? null
+    return {
+      stockBreakdown,
+      regularBatch,
+      regularKey: regularBatch ? `medicine-${medicine.id}-batch-${regularBatch.id}` : `medicine-${medicine.id}-regular`,
+      regularPrice: getBatchModePrice(regularBatch, medicine),
+      regularSaleLabel: selectedRegularBatch
+        ? `Batch #${selectedRegularBatch.batch_number}`
+        : regularBatch
+          ? `Batch #${regularBatch.batch_number}, expires first`
+          : 'Regular',
+      outOfStock: !regularBatch || stockBreakdown.regularStock <= 0,
+    }
+  }, [getBatchModePrice, getStockBreakdown, selectedBatchByMedicineId])
+
   const addToCart = useCallback((payload: {
     medicine: Medicine
     cartKey: string
@@ -325,6 +378,8 @@ export default function POSPage() {
     saleLabel: string
   }) => {
     const { medicine, cartKey, unitPrice, availableStock, batchId, promotion, saleLabel } = payload
+    const inCart = cart.find((p) => p.cart_key === cartKey)
+    if (inCart && inCart.cart_quantity >= inCart.quantity_in_stock) noteStockLimit(medicine.medicine_name, inCart.quantity_in_stock)
     setCart((prev) => {
       const existing = prev.find((p) => p.cart_key === cartKey)
       if (existing) {
@@ -344,7 +399,11 @@ export default function POSPage() {
         sale_label: saleLabel,
       }, ...prev]
     })
-  }, [])
+    // Ready for the next item: clear the search and put the cursor back.
+    setSearchQuery('')
+    setDebouncedQuery('')
+    searchInputRef.current?.focus()
+  }, [cart, noteStockLimit])
 
   const applyLineDiscount = useCallback((cartKey: string, discountPercent: number) => {
     setCart((prev) => prev.map((item) => {
@@ -369,8 +428,10 @@ export default function POSPage() {
   }, [])
 
   const updateQuantity = useCallback((cartKey: string, qty: number) => {
+    const item = cart.find((p) => p.cart_key === cartKey)
+    if (item && qty > item.quantity_in_stock) noteStockLimit(item.medicine_name, item.quantity_in_stock)
     setCart((prev) => prev.map((p) => (p.cart_key === cartKey ? { ...p, cart_quantity: Math.max(1, Math.min(qty, p.quantity_in_stock)) } : p)))
-  }, [])
+  }, [cart, noteStockLimit])
 
   const removeFromCart = useCallback((cartKey: string) => setCart((prev) => prev.filter((p) => p.cart_key !== cartKey)), [])
 
@@ -507,6 +568,7 @@ export default function POSPage() {
 
       const result = await response.json().catch(() => ({}))
       if (response.ok && result.saleId) {
+        if (cartStorageKey) window.localStorage.removeItem(cartStorageKey)
         router.push(`/receipt/${result.saleId}`)
         return
       }
@@ -572,6 +634,18 @@ export default function POSPage() {
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter') return
+                e.preventDefault()
+                // Enter (or a barcode scanner) adds the product when exactly one matches what was typed.
+                const query = searchQuery.trim().toLowerCase()
+                const matches = query ? searchIndex.filter((entry) => entry.haystack.includes(query)) : []
+                if (matches.length !== 1) return
+                const medicine = matches[0].medicine
+                const option = getRegularOption(medicine)
+                if (option.outOfStock || !option.regularBatch) return
+                addToCart({ medicine, cartKey: option.regularKey, unitPrice: option.regularPrice, availableStock: option.regularBatch.quantity_remaining, batchId: option.regularBatch.id, saleLabel: option.regularSaleLabel })
+              }}
               placeholder="Search by brand or generic name"
               className="input-field py-3 text-lg"
               autoComplete="off"
@@ -595,23 +669,15 @@ export default function POSPage() {
               {searchResults.map((medicine) => {
                 const promotionPricing = getPromotionPricing(medicine)
                 const promo = promotionPricing.promotion
-                const stockBreakdown = getStockBreakdown(medicine)
-                const selectedBatchId = Number(selectedBatchByMedicineId[medicine.id] || 0) || null
-                const selectedRegularBatch = selectedBatchId
-                  ? stockBreakdown.regularBatches.find((batch) => batch.id === selectedBatchId) ?? null
-                  : null
-                const autoRegularBatch = stockBreakdown.regularBatches[0] ?? null
-                const regularBatch = selectedRegularBatch ?? autoRegularBatch
-                const regularKey = regularBatch ? `medicine-${medicine.id}-batch-${regularBatch.id}` : `medicine-${medicine.id}-regular`
+                const { stockBreakdown, regularBatch, regularKey, regularPrice, regularSaleLabel, outOfStock } = getRegularOption(medicine)
                 const promoKey = stockBreakdown.promoBatchId ? `medicine-${medicine.id}-promo-${stockBreakdown.promoBatchId}` : null
-                const regularPrice = getBatchModePrice(regularBatch, medicine)
-                const regularSaleLabel = selectedRegularBatch
-                  ? `Batch #${selectedRegularBatch.batch_number}`
-                  : regularBatch
-                    ? `Batch #${regularBatch.batch_number}, expires first`
-                    : 'Regular'
                 const details = [getGenericDisplay(medicine), medicine.strength !== 'N/A' ? medicine.strength : null].filter(Boolean).join(', ')
-                const outOfStock = !regularBatch || stockBreakdown.regularStock <= 0
+                const regularInCart = cart
+                  .filter((item) => item.id === medicine.id && !item.promotion)
+                  .reduce((sum, item) => sum + item.cart_quantity, 0)
+                const promoInCart = cart
+                  .filter((item) => item.cart_key === promoKey)
+                  .reduce((sum, item) => sum + item.cart_quantity, 0)
 
                 return (
                   <li key={medicine.id} className="px-4 py-3">
@@ -620,7 +686,11 @@ export default function POSPage() {
                         <p className="font-bold text-slate-900">{medicine.medicine_name}</p>
                         {details && <p className="text-sm text-slate-600">{details}</p>}
                         <p className={`mt-0.5 text-sm ${outOfStock ? 'font-bold text-red-700' : 'text-slate-500'}`}>
-                          {outOfStock ? 'Out of stock' : `${stockBreakdown.regularStock} in stock`}
+                          {outOfStock
+                            ? 'Out of stock'
+                            : regularInCart > 0
+                              ? `${Math.max(0, stockBreakdown.regularStock - regularInCart)} left (${regularInCart} in cart)`
+                              : `${stockBreakdown.regularStock} in stock`}
                         </p>
                       </div>
                       <button
@@ -655,7 +725,7 @@ export default function POSPage() {
                     {promo && stockBreakdown.promoBatchId && promotionPricing.promoPrice !== null && (
                       <div className="mt-2 flex items-center justify-between gap-3 rounded-md bg-brand-50 px-3 py-2">
                         <p className="min-w-0 text-sm text-brand-900">
-                          <span className="font-bold">{getPromotionLabel(promo)}</span> on batch #{promo.batchNumber}, {stockBreakdown.promoStock} left
+                          <span className="font-bold">{getPromotionLabel(promo)}</span> on batch #{promo.batchNumber}, {Math.max(0, stockBreakdown.promoStock - promoInCart)} left
                         </p>
                         <button
                           type="button"
