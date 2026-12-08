@@ -154,7 +154,19 @@ export async function POST(request: NextRequest) {
     // Re-check the screen's math and the role's discount limit; never trust the totals the browser sends.
     const itemsSubtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0)
     if (Math.abs(itemsSubtotal - totalAmount) > 0.01) throw new SaleError('Sale totals do not match the items.')
-    const discountError = saleDiscountError(totalAmount, discountAmount, finalAmount, actor.role)
+    // Items sold from a batch in a running promotion already have their promo price; the whole-sale discount skips them.
+    const promoBatchIds = new Set<number>()
+    for (const medicineId of new Set(items.filter((item) => item.batch_id).map((item) => item.medicine_id))) {
+      for (const batchId of await getActivePromotedBatchIds(prisma, medicineId)) promoBatchIds.add(batchId)
+    }
+    const discountableSubtotal = items.reduce(
+      (sum, item) => (item.batch_id && promoBatchIds.has(item.batch_id) ? sum : sum + item.price * item.quantity),
+      0,
+    )
+    if (items.some((item) => item.discount_percent > 0 && item.batch_id && promoBatchIds.has(item.batch_id))) {
+      throw new SaleError('Promo items cannot get another discount.')
+    }
+    const discountError = saleDiscountError(totalAmount, discountableSubtotal, discountAmount, finalAmount, actor.role)
     if (discountError) throw new SaleError(discountError)
     if (discountAmount > 0 && items.some((item) => item.discount_percent > 0)) {
       throw new SaleError('Only one discount per sale: remove the item discount or the whole-sale discount.')

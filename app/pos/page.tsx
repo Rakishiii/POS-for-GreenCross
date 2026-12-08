@@ -374,13 +374,16 @@ export default function POSPage() {
 
   const removeFromCart = useCallback((cartKey: string) => setCart((prev) => prev.filter((p) => p.cart_key !== cartKey)), [])
 
-  const { subtotal, discountAmount, finalTotal } = useMemo(() => {
+  const { subtotal, discountableSubtotal, discountAmount, finalTotal } = useMemo(() => {
     const subtotal = cart.reduce((s, it) => s + it.unit_price * it.cart_quantity, 0)
+    // Promo items keep their promo price; a whole-sale discount only applies to the other items.
+    const discountableSubtotal = cart.reduce((s, it) => (it.promotion ? s : s + it.unit_price * it.cart_quantity), 0)
     let discountAmount = 0
-    if (discountType === 'senior') discountAmount = subtotal * 0.2
-    if (discountType === 'custom') discountAmount = (Math.min(100, Math.max(0, Number(customDiscount) || 0)) / 100) * subtotal
-    return { subtotal, discountAmount, finalTotal: Math.max(0, subtotal - discountAmount) }
+    if (discountType === 'senior') discountAmount = discountableSubtotal * 0.2
+    if (discountType === 'custom') discountAmount = (Math.min(100, Math.max(0, Number(customDiscount) || 0)) / 100) * discountableSubtotal
+    return { subtotal, discountableSubtotal, discountAmount, finalTotal: Math.max(0, subtotal - discountAmount) }
   }, [cart, customDiscount, discountType])
+  const hasPromoItems = cart.some((item) => item.promotion)
 
   const maxDiscountPercent = maxSaleDiscountPercent(currentUser?.role)
   const discountError = useMemo(() => {
@@ -391,8 +394,9 @@ export default function POSPage() {
         return 'Enter a percent from 0 to 100.'
       }
     }
-    return saleDiscountError(subtotal, discountAmount, finalTotal, currentUser?.role)
-  }, [cart.length, currentUser?.role, customDiscount, discountAmount, discountType, finalTotal, subtotal])
+    if (discountType !== 'none' && discountableSubtotal <= 0) return 'Promo items cannot get another discount.'
+    return saleDiscountError(subtotal, discountableSubtotal, discountAmount, finalTotal, currentUser?.role)
+  }, [cart.length, currentUser?.role, customDiscount, discountAmount, discountType, discountableSubtotal, finalTotal, subtotal])
 
   const chooseDiscountType = useCallback((value: 'none' | 'senior' | 'custom') => {
     setDiscountType(value)
@@ -758,8 +762,8 @@ export default function POSPage() {
                       <button
                         type="button"
                         onClick={() => (item.discount_percent > 0 ? clearLineDiscount(item.cart_key) : applyLineDiscount(item.cart_key, 20))}
-                        disabled={discountType !== 'none' && item.discount_percent === 0}
-                        title={discountType !== 'none' ? 'A whole-sale discount already applies' : undefined}
+                        disabled={(discountType !== 'none' || Boolean(item.promotion)) && item.discount_percent === 0}
+                        title={item.promotion ? 'Promo price already applies' : discountType !== 'none' ? 'A whole-sale discount already applies' : undefined}
                         className="rounded px-2 py-1 text-sm font-bold text-brand-800 hover:bg-brand-50 disabled:opacity-40"
                       >
                         {item.discount_percent > 0 ? 'Undo 20%' : '20% off'}
@@ -810,6 +814,9 @@ export default function POSPage() {
                   />
                   <span className="text-slate-500">max {maxDiscountPercent}%</span>
                 </label>
+              )}
+              {discountType !== 'none' && hasPromoItems && !discountError && (
+                <p className="mt-2 text-sm text-slate-600">Promo items keep their promo price. This discount applies to the other items only.</p>
               )}
               {discountError && (
                 <p id="discount-error" role="alert" className="mt-2 text-sm font-semibold text-red-700">{discountError}</p>
