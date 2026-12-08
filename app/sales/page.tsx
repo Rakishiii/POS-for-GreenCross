@@ -45,6 +45,11 @@ interface Sale {
   prescriptionReference?: string | null
   prescriptionPatient?: string | null
   prescriptionDoctor?: string | null
+  amountReceived?: number | null
+  changeAmount?: number | null
+  paymentReference?: string | null
+  seniorPwdName?: string | null
+  seniorPwdId?: string | null
   items: SaleItem[]
 }
 
@@ -480,6 +485,15 @@ export default function SalesPage() {
 
               <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
                 <span>Payment: {sale.paymentMethod}</span>
+                {sale.paymentReference && <span>GCash ref: {sale.paymentReference}</span>}
+                {sale.amountReceived != null && (
+                  <span>Received {formatCurrency(sale.amountReceived)}, change {formatCurrency(sale.changeAmount ?? 0)}</span>
+                )}
+                {sale.seniorPwdName && (
+                  <span className="font-medium text-slate-700">
+                    Senior/PWD: {sale.seniorPwdName}{sale.seniorPwdId ? ` (ID ${sale.seniorPwdId})` : ''}
+                  </span>
+                )}
                 {sale.customerName && <span>Customer: {sale.customerName}</span>}
                 <span>Sold by: {sale.pharmacistName}</span>
                 {sale.prescriptionReference && (

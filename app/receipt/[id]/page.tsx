@@ -238,7 +238,20 @@ export default async function ReceiptPage({
             <div>
               <div className="text-slate-600">Payment</div>
               <div className="font-semibold">{sale.payment_method}</div>
+              {sale.payment_reference && <div className="text-[10px] text-slate-600">Ref no. {sale.payment_reference}</div>}
+              {sale.amount_received !== null && (
+                <div className="text-[10px] text-slate-600">
+                  Received {formatCurrency(sale.amount_received)}, change {formatCurrency(sale.change_amount ?? 0)}
+                </div>
+              )}
             </div>
+            {sale.senior_pwd_name && (
+              <div>
+                <div className="text-slate-600">Senior/PWD</div>
+                <div className="font-semibold">{sale.senior_pwd_name}</div>
+                {sale.senior_pwd_id && <div className="text-[10px] text-slate-600">ID no. {sale.senior_pwd_id}</div>}
+              </div>
+            )}
             <div>
               <div className="text-slate-600">Sold by</div>
               <div className="font-semibold">{sale.user?.name || sale.pharmacist_name}</div>

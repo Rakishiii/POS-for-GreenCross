@@ -105,6 +105,12 @@ export async function GET(request: NextRequest) {
       prescriptionReference: sale.prescription_reference,
       prescriptionPatient: sale.prescription_patient,
       prescriptionDoctor: sale.prescription_doctor,
+      amountReceived: sale.amount_received,
+      changeAmount: sale.change_amount,
+      paymentReference: sale.payment_reference,
+      discountType: sale.discount_type,
+      seniorPwdName: sale.senior_pwd_name,
+      seniorPwdId: sale.senior_pwd_id,
       items: sale.items.map((item) => ({
         id: item.id,
         medicineName: item.medicine.medicine_name,
@@ -172,6 +178,29 @@ export async function POST(request: NextRequest) {
       throw new SaleError('Only one discount per sale: remove the item discount or the whole-sale discount.')
     }
 
+    // Cash: amount received must cover the total; the server works out the change.
+    // shortcut: a missing amount is still accepted so sales queued offline before this update can sync.
+    const isCash = paymentMethod.toLowerCase() === 'cash'
+    const amountReceived = isCash && data.amount_received !== undefined && data.amount_received !== null
+      ? Number(data.amount_received)
+      : null
+    if (amountReceived !== null && (!Number.isFinite(amountReceived) || amountReceived < finalAmount - 0.005)) {
+      throw new SaleError('Amount received is less than the total.')
+    }
+    const changeAmount = amountReceived !== null ? Math.round((amountReceived - finalAmount) * 100) / 100 : null
+
+    const paymentReference = optionalText(data.payment_reference)?.slice(0, 100) ?? null
+    if (paymentMethod.toLowerCase() === 'gcash' && !paymentReference) {
+      throw new SaleError('GCash reference number is required.')
+    }
+
+    const discountType = data.discount_type === 'senior' || data.discount_type === 'custom' ? data.discount_type : null
+    const seniorPwdName = discountType === 'senior' ? optionalText(data.senior_pwd_name)?.slice(0, 100) ?? null : null
+    const seniorPwdId = discountType === 'senior' ? optionalText(data.senior_pwd_id)?.slice(0, 100) ?? null : null
+    if (discountType === 'senior' && discountAmount > 0 && (!seniorPwdName || !seniorPwdId)) {
+      throw new SaleError('Senior/PWD discount needs the customer name and ID number.')
+    }
+
     // Offline sales are re-sent with the same client_id; never record them twice.
     if (clientId) {
       const existing = await prisma.sale.findUnique({ where: { client_id: clientId }, select: { id: true } })
@@ -200,6 +229,12 @@ export async function POST(request: NextRequest) {
             prescription_reference: prescriptionReference,
             prescription_patient: prescriptionPatient,
             prescription_doctor: prescriptionDoctor,
+            amount_received: amountReceived,
+            change_amount: changeAmount,
+            payment_reference: paymentReference,
+            discount_type: discountAmount > 0 ? discountType : null,
+            senior_pwd_name: seniorPwdName,
+            senior_pwd_id: seniorPwdId,
           },
         })
 

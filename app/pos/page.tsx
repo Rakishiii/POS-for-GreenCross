@@ -119,6 +119,10 @@ export default function POSPage() {
   const [promotionsMap, setPromotionsMap] = useState<Record<number, AppliedPromotion | null>>({})
   const [priceMode] = usePriceMode()
   const [customerName, setCustomerName] = useState('')
+  const [amountReceived, setAmountReceived] = useState('')
+  const [paymentReference, setPaymentReference] = useState('')
+  const [seniorName, setSeniorName] = useState('')
+  const [seniorId, setSeniorId] = useState('')
   const [selectedBatchByMedicineId, setSelectedBatchByMedicineId] = useState<Record<number, string>>({})
 
   const requiresCustomerName = priceMode !== 'srp'
@@ -226,6 +230,9 @@ export default function POSPage() {
         setCustomDiscount(saved.customDiscount ?? '0')
         setPaymentMethod(saved.paymentMethod ?? 'Cash')
         setCustomerName(saved.customerName ?? '')
+        setPaymentReference(saved.paymentReference ?? '')
+        setSeniorName(saved.seniorName ?? '')
+        setSeniorId(saved.seniorId ?? '')
       }
     } catch {
       window.localStorage.removeItem(cartStorageKey)
@@ -234,8 +241,8 @@ export default function POSPage() {
   useEffect(() => {
     if (!cartStorageKey || !cartRestored.current) return
     if (cart.length === 0) window.localStorage.removeItem(cartStorageKey)
-    else window.localStorage.setItem(cartStorageKey, JSON.stringify({ cart, discountType, customDiscount, paymentMethod, customerName }))
-  }, [cart, cartStorageKey, customDiscount, customerName, discountType, paymentMethod])
+    else window.localStorage.setItem(cartStorageKey, JSON.stringify({ cart, discountType, customDiscount, paymentMethod, customerName, paymentReference, seniorName, seniorId }))
+  }, [cart, cartStorageKey, customDiscount, customerName, discountType, paymentMethod, paymentReference, seniorId, seniorName])
 
   useEffect(() => {
     if (!canSelectBatch) {
@@ -469,6 +476,21 @@ export default function POSPage() {
     return saleDiscountError(subtotal, discountableSubtotal, discountAmount, finalTotal, currentUser?.role)
   }, [cart.length, currentUser?.role, customDiscount, discountAmount, discountType, discountableSubtotal, finalTotal, subtotal])
 
+  // What still has to be filled in before the sale can be completed.
+  const paymentError = useMemo(() => {
+    if (cart.length === 0) return null
+    if (discountType === 'senior' && (!seniorName.trim() || !seniorId.trim())) {
+      return 'Enter the Senior/PWD customer name and ID number.'
+    }
+    if (paymentMethod === 'Cash') {
+      const received = Number(amountReceived)
+      if (amountReceived.trim() === '' || !Number.isFinite(received)) return 'Enter the amount received.'
+      if (received < finalTotal - 0.005) return 'Amount received is less than the total.'
+    }
+    if (paymentMethod === 'GCash' && !paymentReference.trim()) return 'Enter the GCash reference no.'
+    return null
+  }, [amountReceived, cart.length, discountType, finalTotal, paymentMethod, paymentReference, seniorId, seniorName])
+
   const chooseDiscountType = useCallback((value: 'none' | 'senior' | 'custom') => {
     setDiscountType(value)
     // One discount per sale: a whole-sale discount (Senior/PWD or Other %) drops any item "20% off".
@@ -484,6 +506,10 @@ export default function POSPage() {
     setAlerts([])
     setDiscountType('none')
     setCustomDiscount('0')
+    setAmountReceived('')
+    setPaymentReference('')
+    setSeniorName('')
+    setSeniorId('')
   }, [])
 
   const queueSaleForLater = useCallback(
@@ -516,6 +542,12 @@ export default function POSPage() {
     if (discountError) {
       setModalTitle('Check the discount')
       setModalMessage(discountError)
+      return
+    }
+
+    if (paymentError) {
+      setModalTitle('Payment details needed')
+      setModalMessage(paymentError)
       return
     }
 
@@ -559,6 +591,11 @@ export default function POSPage() {
       final_amount: finalTotal,
       payment_method: paymentMethod,
       customer_name: requiresCustomerName ? customerName.trim() : null,
+      amount_received: paymentMethod === 'Cash' ? Number(amountReceived) : null,
+      payment_reference: paymentMethod === 'GCash' ? paymentReference.trim() : null,
+      discount_type: discountType === 'none' ? null : discountType,
+      senior_pwd_name: discountType === 'senior' ? seniorName.trim() : null,
+      senior_pwd_id: discountType === 'senior' ? seniorId.trim() : null,
       pharmacist_name: currentUser.name,
       user_id: currentUser.id,
       items: saleItems,
@@ -898,6 +935,18 @@ export default function POSPage() {
                   <span className="text-slate-500">max {maxDiscountPercent}%</span>
                 </label>
               )}
+              {discountType === 'senior' && (
+                <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                  <label className="block text-sm font-semibold text-slate-700">
+                    Customer name (required)
+                    <input type="text" value={seniorName} onChange={(e) => setSeniorName(e.target.value)} className="input-field mt-1 font-normal" />
+                  </label>
+                  <label className="block text-sm font-semibold text-slate-700">
+                    Senior/PWD ID no. (required)
+                    <input type="text" value={seniorId} onChange={(e) => setSeniorId(e.target.value)} className="input-field mt-1 font-normal" />
+                  </label>
+                </div>
+              )}
               {discountType !== 'none' && hasPromoItems && !discountError && (
                 <p className="mt-2 text-sm text-slate-600">Promo items keep their promo price. This discount applies to the other items only.</p>
               )}
@@ -921,6 +970,44 @@ export default function POSPage() {
                   </button>
                 ))}
               </div>
+              {paymentMethod === 'Cash' && (
+                <div className="mt-2">
+                  <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
+                    Amount received
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      step="0.01"
+                      value={amountReceived}
+                      onChange={(e) => setAmountReceived(e.target.value)}
+                      className="input-field w-32 font-normal"
+                    />
+                    <button type="button" onClick={() => setAmountReceived(finalTotal.toFixed(2))} className="text-sm font-bold text-brand-800 underline underline-offset-4">
+                      Exact
+                    </button>
+                  </label>
+                  {amountReceived.trim() !== '' && Number.isFinite(Number(amountReceived)) && (
+                    Number(amountReceived) >= finalTotal - 0.005 ? (
+                      <p className="mt-1 text-sm font-bold text-emerald-700">Change: {formatCurrency(Number(amountReceived) - finalTotal)}</p>
+                    ) : (
+                      <p className="mt-1 text-sm font-bold text-red-700">Short by {formatCurrency(finalTotal - Number(amountReceived))}</p>
+                    )
+                  )}
+                </div>
+              )}
+              {paymentMethod === 'GCash' && (
+                <label className="mt-2 block text-sm font-semibold text-slate-700">
+                  GCash reference no. (required)
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={paymentReference}
+                    onChange={(e) => setPaymentReference(e.target.value)}
+                    className="input-field mt-1 font-normal"
+                  />
+                </label>
+              )}
             </fieldset>
 
             {requiresCustomerName && (
@@ -933,6 +1020,10 @@ export default function POSPage() {
                   className="input-field mt-1 font-normal"
                 />
               </label>
+            )}
+
+            {paymentError && (
+              <p role="status" className="text-sm font-semibold text-amber-800">{paymentError}</p>
             )}
 
             {prescriptionItemNames.length > 0 && (
@@ -961,7 +1052,7 @@ export default function POSPage() {
             </div>
             <button
               onClick={completeSale}
-              disabled={cart.length === 0 || isProcessing || discountError !== null}
+              disabled={cart.length === 0 || isProcessing || discountError !== null || paymentError !== null}
               className="btn-primary mt-4 hidden w-full py-3 text-base lg:flex"
             >
               {isProcessing ? 'Saving sale...' : `Complete sale, ${paymentMethod}`}
@@ -978,7 +1069,7 @@ export default function POSPage() {
           </span>
           <span className="block text-2xl font-bold leading-tight text-ink">{formatCurrency(finalTotal)}</span>
         </a>
-        <button onClick={completeSale} disabled={cart.length === 0 || isProcessing || discountError !== null} className="btn-primary px-5 py-3 text-base">
+        <button onClick={completeSale} disabled={cart.length === 0 || isProcessing || discountError !== null || paymentError !== null} className="btn-primary px-5 py-3 text-base">
           {isProcessing ? 'Saving...' : 'Complete sale'}
         </button>
       </div>

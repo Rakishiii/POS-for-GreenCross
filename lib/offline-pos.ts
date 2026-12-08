@@ -24,6 +24,11 @@ export type SalePayload = {
   prescription_reference?: string | null
   prescription_patient?: string | null
   prescription_doctor?: string | null
+  amount_received?: number | null
+  payment_reference?: string | null
+  discount_type?: 'senior' | 'custom' | null
+  senior_pwd_name?: string | null
+  senior_pwd_id?: string | null
   pharmacist_name: string
   user_id?: number
   items: Array<{

@@ -124,6 +124,12 @@ model Sale {
   prescription_reference String?
   prescription_patient   String?
   prescription_doctor    String?
+  amount_received        Float?  // Cash handed over by the customer
+  change_amount          Float?  // Change given back (cash sales)
+  payment_reference      String? // GCash reference number
+  discount_type          String? // "senior" or "custom" whole-sale discount
+  senior_pwd_name        String? // Customer name for a Senior/PWD discount
+  senior_pwd_id          String? // Senior/PWD ID number
   
   items           SaleItem[]
   user            User?       @relation(fields: [user_id], references: [id])
