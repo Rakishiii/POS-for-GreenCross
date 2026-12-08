@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { FormEvent, useState, useEffect } from 'react'
 import { MAX_STOCK_QUANTITY } from '@/lib/validation'
+import ConfirmModal from '@/app/components/ConfirmModal'
 import {
   PRODUCT_TYPES,
   normalizeProductType,
@@ -132,6 +133,11 @@ function getDefaultCategory(type: string) {
 export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
   const router = useRouter()
   const [loading, setLoading] = useState(false)
+  const [pendingDuplicate, setPendingDuplicate] = useState<{
+    data: Record<string, unknown>
+    label: 'Product' | 'Medicine'
+    duplicate: { medicine_name: string; strength: string; dosage_form: string; quantity_in_stock: number }
+  } | null>(null)
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const initialProductType = normalizeProductType(medicine?.product_type) ?? 'Medicine'
   const initialStrengthOptions = getStrengthOptions(
@@ -335,33 +341,7 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
         supplier_name: formData.get('supplier_name') as string,
       }
 
-      try {
-        const url = medicine ? `/api/medicines/${medicine.id}` : '/api/medicines'
-        const method = medicine ? 'PUT' : 'POST'
-        const res = await fetch(url, {
-          method,
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify(data),
-        })
-
-        if (res.ok) {
-          showToast('success', 'Product saved successfully!')
-          setTimeout(() => {
-            router.push('/medicines')
-            router.refresh()
-          }, 500)
-        } else {
-          const errorData = await res.json().catch(() => ({}))
-          showToast('error', errorData.error || 'Failed to save product')
-        }
-      } catch (error) {
-        console.error('Error:', error)
-        showToast('error', 'Error saving product. Please try again.')
-      } finally {
-        setLoading(false)
-      }
+      await saveProduct(data, 'Product')
       return
     }
 
@@ -430,6 +410,11 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
       supplier_name: formData.get('supplier_name') as string,
     }
 
+    await saveProduct(data, 'Medicine')
+  }
+
+  const saveProduct = async (data: Record<string, unknown>, label: 'Product' | 'Medicine') => {
+    setLoading(true)
     try {
       const url = medicine ? `/api/medicines/${medicine.id}` : '/api/medicines'
       const method = medicine ? 'PUT' : 'POST'
@@ -442,18 +427,22 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
       })
 
       if (res.ok) {
-        showToast('success', 'Medicine saved successfully!')
+        showToast('success', `${label} saved successfully!`)
         setTimeout(() => {
           router.push('/medicines')
           router.refresh()
         }, 500)
       } else {
         const errorData = await res.json().catch(() => ({}))
-        showToast('error', errorData.error || 'Failed to save medicine')
+        if (res.status === 409 && errorData.duplicate) {
+          setPendingDuplicate({ data, label, duplicate: errorData.duplicate })
+        } else {
+          showToast('error', errorData.error || `Failed to save ${label.toLowerCase()}`)
+        }
       }
     } catch (error) {
       console.error('Error:', error)
-      showToast('error', 'Error saving medicine. Please try again.')
+      showToast('error', `Error saving ${label.toLowerCase()}. Please try again.`)
     } finally {
       setLoading(false)
     }
@@ -928,6 +917,22 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
           )}
         </div>
       )}
+
+      <ConfirmModal
+        open={pendingDuplicate !== null}
+        title="This product already exists"
+        message={pendingDuplicate
+          ? `${pendingDuplicate.duplicate.medicine_name} ${pendingDuplicate.duplicate.strength} (${pendingDuplicate.duplicate.dosage_form}) is already in the list with ${pendingDuplicate.duplicate.quantity_in_stock} in stock. To add more stock, use Add Batch instead. Add it as a separate product anyway?`
+          : ''}
+        confirmLabel="Add anyway"
+        loading={loading}
+        onConfirm={() => {
+          const pending = pendingDuplicate
+          setPendingDuplicate(null)
+          if (pending) void saveProduct({ ...pending.data, confirm_duplicate: true }, pending.label)
+        }}
+        onClose={() => setPendingDuplicate(null)}
+      />
     </form>
   )
 }

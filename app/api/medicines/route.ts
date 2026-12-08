@@ -139,6 +139,24 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: reorderLevel.error }, { status: 400 })
     }
 
+    // Warn before creating a second copy of an existing product; the user can confirm to add it anyway.
+    if (!data.confirm_duplicate) {
+      const normalize = (value: unknown) => String(value ?? '').toLowerCase().replace(/\s+/g, '')
+      // SQLite LIKE (Prisma contains) is case-insensitive, so this narrows the rows before the exact compare.
+      const candidates = await prisma.medicine.findMany({
+        where: { is_active: true, medicine_name: { contains: String(data.medicine_name).trim() } },
+        select: { id: true, medicine_name: true, strength: true, dosage_form: true, quantity_in_stock: true },
+      })
+      const duplicate = candidates.find((candidate) =>
+        normalize(candidate.medicine_name) === normalize(data.medicine_name) &&
+        normalize(candidate.strength) === normalize(productDetails.value.strength) &&
+        normalize(candidate.dosage_form) === normalize(productDetails.value.dosage_form)
+      )
+      if (duplicate) {
+        return NextResponse.json({ error: 'This product already exists', duplicate }, { status: 409 })
+      }
+    }
+
     const medicine = await prisma.$transaction(async (tx) => {
       let supplierId = null
       if (data.supplier_name && data.supplier_name.trim()) {
