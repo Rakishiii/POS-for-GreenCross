@@ -81,7 +81,8 @@ export default function OfflineStatusBanner() {
     }
   }, [])
 
-  if (!isOffline && !isSyncing && queuedCount === 0) {
+  // Online with nothing queued: no banner, even while a (no-op) sync runs on page load.
+  if (!isOffline && queuedCount === 0) {
     return null
   }
 

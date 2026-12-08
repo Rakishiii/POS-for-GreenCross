@@ -3,6 +3,13 @@ import { getCurrentMonthKey } from '@/lib/dates'
 
 const MONTH_PATTERN = /^(\d{4})-(\d{2})$/
 
+/** Peso discount given on one sale line (item-level %), so every report counts it the same way. */
+export function itemDiscount(item: { quantity: number; original_price: number; price: number }) {
+  const price = Number(item.price || 0)
+  const originalPrice = Number(item.original_price || price)
+  return Math.max(0, originalPrice - price) * Number(item.quantity || 0)
+}
+
 export type MonthlySalesReport = {
   month: string
   monthLabel: string
@@ -117,11 +124,10 @@ export async function loadMonthlySalesReport(rawMonth: string | null, options: {
     for (const item of sale.items) {
       const quantity = Number(item.quantity || 0)
       const stockQuantity = Number(item.stock_quantity || quantity)
-      const originalPrice = Number(item.original_price || item.price || 0)
       const price = Number(item.price || 0)
       const itemRevenue = price * quantity
 
-      totalDiscounts += Math.max(0, originalPrice - price) * quantity
+      totalDiscounts += itemDiscount(item)
       costOfGoods += Number(item.cost_price_at_sale || 0) * stockQuantity
 
       const current = medicineTotals.get(item.medicine_id) ?? {

@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma'
+import { itemDiscount } from '@/lib/sales-report'
 
 /** Sales totals for one business day, shared by the shift-close screen, the close action and the printout. */
 export async function calculateDaySummary(start: Date, end: Date) {
@@ -9,7 +10,7 @@ export async function calculateDaySummary(start: Date, end: Date) {
       payment_method: true,
       final_amount: true,
       discount_amount: true,
-      items: { select: { quantity: true, stock_quantity: true, cost_price_at_sale: true } },
+      items: { select: { quantity: true, stock_quantity: true, cost_price_at_sale: true, original_price: true, price: true } },
     },
   })
 
@@ -37,6 +38,7 @@ export async function calculateDaySummary(start: Date, end: Date) {
     }
 
     for (const item of sale.items) {
+      totalDiscounts += itemDiscount(item)
       costOfGoods += Number(item.cost_price_at_sale || 0) * Number(item.stock_quantity || item.quantity || 0)
     }
   }
