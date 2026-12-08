@@ -99,7 +99,7 @@ export default function OfflineStatusBanner() {
   }
 
   return (
-    <div className="fixed bottom-3 right-3 z-[70] max-w-xs rounded-lg border border-emerald-300 bg-emerald-950/90 px-3 py-2 text-xs font-medium text-emerald-50 no-print">
+    <div role="status" className="pointer-events-none fixed left-1/2 top-2 z-[70] w-max max-w-[90vw] -translate-x-1/2 rounded-lg border border-emerald-300 bg-emerald-950/90 px-3 py-2 text-xs font-medium text-emerald-50 no-print">
       {message}
     </div>
   )

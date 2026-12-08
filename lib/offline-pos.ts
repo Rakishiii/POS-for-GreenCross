@@ -280,9 +280,12 @@ export async function syncQueuedSales(): Promise<SyncResult> {
             break
           }
 
+          const data = await response.json().catch(() => null)
+          // Made by another user on this device: leave it queued until that user logs in.
+          if (response.status === 409 && data?.code === 'OTHER_USER') continue
+
           // Anything else is a problem with this sale itself (eg. insufficient stock):
           // move it to the failed store so it isn't retried forever.
-          const data = await response.json().catch(() => null)
           await moveToFailedStore(queuedSale, data?.error || `HTTP ${response.status}`)
           await removeQueuedSale(queuedSale.id)
           continue

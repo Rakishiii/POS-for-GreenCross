@@ -1,12 +1,13 @@
 import { prisma } from '@/lib/prisma'
 import { NextRequest, NextResponse } from 'next/server'
-import { saleDiscountError, seniorPromoTopUp } from '@/lib/discounts'
+import { SENIOR_PWD_PERCENT, saleDiscountError, seniorPromoTopUp } from '@/lib/discounts'
 import { allowedUnitPrices, isAllowedLinePrice } from '@/lib/sale-pricing'
 import { isPromotionActive } from '@/lib/promotions'
 import { Prisma } from '@prisma/client'
 import { buildPaginationMeta, parsePagination } from '@/lib/pagination'
 import { getSalesDateRange } from '@/lib/dates'
 import { getRequestActor } from '@/lib/server-auth'
+import { productLabel } from '@/lib/product-label'
 import {
   StockError,
   adjustMedicineStock,
@@ -16,6 +17,7 @@ import {
   getActivePromotedBatchIds,
   getBatchUnitsPerSale,
   getSellableBatches,
+  isBatchExpired,
 } from '@/lib/batch-stock'
 
 /** Problems with the sale itself (bad input, stock, expiry). Reported as 400 so offline sync does not retry them forever. */
@@ -85,7 +87,7 @@ export async function GET(request: NextRequest) {
       where,
       include: {
         user: { select: { name: true } },
-        items: { include: { medicine: { select: { medicine_name: true } } } },
+        items: { include: { medicine: { select: { medicine_name: true, strength: true, dosage_form: true } } } },
       },
       orderBy: { sale_date: 'desc' },
       skip: (pagination.page - 1) * limit,
@@ -115,7 +117,7 @@ export async function GET(request: NextRequest) {
       seniorPwdId: sale.senior_pwd_id,
       items: sale.items.map((item) => ({
         id: item.id,
-        medicineName: item.medicine.medicine_name,
+        medicineName: productLabel(item.medicine),
         quantity: item.quantity,
         originalPrice: item.original_price,
         discountPercent: item.discount_percent,
@@ -143,6 +145,18 @@ export async function POST(request: NextRequest) {
   try {
     const actor = getRequestActor(request)
     const data = await request.json()
+
+    if (!actor.id) {
+      return NextResponse.json({ error: 'Your session has ended. Please log in again.' }, { status: 401 })
+    }
+    // The seller is always the logged-in user. A sale queued offline by someone else waits on the device
+    // until that person logs in (409 OTHER_USER keeps it queued), so nobody can record sales under another name.
+    if (data.user_id !== undefined && data.user_id !== null && Number(data.user_id) !== actor.id) {
+      return NextResponse.json(
+        { error: 'This sale was made by another user. It will be sent when they log in on this device.', code: 'OTHER_USER' },
+        { status: 409 },
+      )
+    }
 
     const clientId = optionalText(data.client_id)
     const prescriptionReference = optionalText(data.prescription_reference)
@@ -204,7 +218,20 @@ export async function POST(request: NextRequest) {
     if (items.some((item) => item.discount_percent > 0 && item.batch_id && promoBatchIds.has(item.batch_id))) {
       throw new SaleError('Promo items cannot get another discount.')
     }
-    const promoTopUp = data.discount_type === 'senior' ? seniorPromoTopUp(promoLines) : 0
+    // Only the POS's discount types exist, and a whole-sale discount always has one.
+    const requestedDiscountType = data.discount_type ?? null
+    if (requestedDiscountType !== null && requestedDiscountType !== 'senior' && requestedDiscountType !== 'custom') {
+      throw new SaleError('Unknown discount type.')
+    }
+    if (discountAmount > 0 && requestedDiscountType === null) throw new SaleError('Choose a discount type for this discount.')
+    const promoTopUp = requestedDiscountType === 'senior' ? seniorPromoTopUp(promoLines) : 0
+    // Senior/PWD is always exactly 20% (promo items: whichever is bigger), never a typed amount.
+    if (requestedDiscountType === 'senior') {
+      const expectedSenior = discountableSubtotal * (SENIOR_PWD_PERCENT / 100) + promoTopUp
+      if (Math.abs(discountAmount - expectedSenior) > 0.01) {
+        throw new SaleError(`Senior/PWD discount must be exactly 20% (₱${expectedSenior.toFixed(2)} for this sale).`)
+      }
+    }
     const discountError = saleDiscountError(totalAmount, discountableSubtotal, discountAmount, finalAmount, actor.role, promoTopUp)
     if (discountError) throw new SaleError(discountError)
     if (discountAmount > 0 && items.some((item) => item.discount_percent > 0)) {
@@ -243,11 +270,7 @@ export async function POST(request: NextRequest) {
     let sale
     try {
       sale = await prisma.$transaction(async (tx) => {
-        // Queued offline sales keep the cashier who made them; live sales use the logged-in user.
-        const requestedUserId = Number(data.user_id) || actor.id
-        const linkedUser = requestedUserId
-          ? await tx.user.findUnique({ where: { id: requestedUserId }, select: { id: true, name: true } })
-          : null
+        const linkedUser = await tx.user.findUnique({ where: { id: actor.id! }, select: { id: true, name: true } })
 
         const newSale = await tx.sale.create({
           data: {
@@ -256,7 +279,7 @@ export async function POST(request: NextRequest) {
             final_amount: finalAmount,
             payment_method: paymentMethod,
             customer_name: optionalText(data.customer_name),
-            pharmacist_name: linkedUser?.name || optionalText(data.pharmacist_name) || actor.name || 'Unknown',
+            pharmacist_name: linkedUser?.name || actor.name || 'Unknown',
             user_id: linkedUser?.id ?? null,
             client_id: clientId,
             prescription_reference: prescriptionReference,
@@ -284,7 +307,6 @@ export async function POST(request: NextRequest) {
           })
 
           if (!medicine) throw new SaleError(`Product with ID ${item.medicine_id} not found`)
-          if (medicine.expiry_date < new Date()) throw new SaleError(`${medicine.medicine_name} has expired`)
 
           const unitsPerSale = item.batch_id ? await getBatchUnitsPerSale(tx, item.batch_id) : 1
           const stockQuantity = item.quantity * unitsPerSale
@@ -299,11 +321,12 @@ export async function POST(request: NextRequest) {
           if (item.batch_id) {
             const batch = await tx.batch.findUnique({
               where: { id: item.batch_id },
-              select: { medicine_id: true },
+              select: { medicine_id: true, expiry_date: true },
             })
             if (!batch || batch.medicine_id !== item.medicine_id) {
               throw new SaleError(`Target batch not found for ${medicine.medicine_name}`)
             }
+            if (isBatchExpired(batch.expiry_date)) throw new SaleError(`${medicine.medicine_name} has expired. Pull it from the shelf.`)
             usedBatch = await consumeBatchById(tx, item.batch_id, stockQuantity)
             allocations = [{ batch_id: item.batch_id, quantity: stockQuantity }]
           } else {
@@ -313,7 +336,7 @@ export async function POST(request: NextRequest) {
             const regularStock = regularBatches.reduce((sum, batch) => sum + batch.quantity_remaining, 0)
 
             if (regularStock <= 0) {
-              throw new SaleError(`No active batch stock for ${medicine.medicine_name}. Add a batch before selling.`)
+              throw new SaleError(`No sellable stock for ${medicine.medicine_name}. Expired batches cannot be sold; add a new batch.`)
             }
             if (regularStock < stockQuantity) {
               throw new SaleError(`Insufficient regular stock for ${medicine.medicine_name}`)

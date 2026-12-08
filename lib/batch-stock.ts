@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client'
 import { isPromotionActive, parsePromotionRule } from '@/lib/promotions'
+import { startOfToday } from '@/lib/dates'
 
 // Shared stock helpers for sales, voids, sale edits, batch edits and stock
 // adjustments. All functions expect to run inside a Prisma transaction.
@@ -12,13 +13,19 @@ export type BatchAllocation = { batch_id: number; quantity: number }
 
 const FEFO_ORDER: Prisma.BatchOrderByWithRelationInput[] = [{ expiry_date: 'asc' }, { id: 'asc' }]
 
-/** Active batches with stock, oldest expiry first (FEFO). */
+/** A batch can be sold through its expiry date, and not after. */
+export function isBatchExpired(expiryDate: Date, now = new Date()) {
+  return expiryDate < startOfToday(now)
+}
+
+/** Active, unexpired batches with stock, oldest expiry first (FEFO). */
 export function getSellableBatches(tx: Tx, medicineId: number, excludedBatchIds: number[] = []) {
   return tx.batch.findMany({
     where: {
       medicine_id: medicineId,
       is_active: true,
       quantity_remaining: { gt: 0 },
+      expiry_date: { gte: startOfToday() },
       ...(excludedBatchIds.length > 0 ? { id: { notIn: excludedBatchIds } } : {}),
     },
     orderBy: FEFO_ORDER,
@@ -106,10 +113,11 @@ export async function consumeFefoStock(
 export async function consumeBatchById(tx: Tx, batchId: number, quantity: number) {
   const batch = await tx.batch.findUnique({
     where: { id: batchId },
-    select: { id: true, quantity_remaining: true, is_active: true, cost_price: true },
+    select: { id: true, quantity_remaining: true, is_active: true, cost_price: true, expiry_date: true },
   })
 
   if (!batch) throw new StockError('Target batch not found')
+  if (isBatchExpired(batch.expiry_date)) throw new StockError('This batch has expired and cannot be sold.')
   if (!batch.is_active || batch.quantity_remaining < quantity) {
     throw new StockError('Insufficient batch stock')
   }

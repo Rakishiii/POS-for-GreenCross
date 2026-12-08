@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { getStoredUser, type SessionUser } from '@/lib/session'
 import PrintReportLink from '@/app/components/PrintReportLink'
-import { formatDate } from '@/lib/format'
+import { productLabel } from '@/lib/product-label'
+import { formatExpiry } from '@/lib/format'
 
 type Batch = {
   id: number
@@ -27,6 +28,8 @@ type Medicine = {
   id: number
   medicine_name: string
   generic_name: string | null
+  strength?: string | null
+  dosage_form?: string | null
   product_type: string
   quantity_in_stock: number
   batches?: Batch[]
@@ -279,7 +282,7 @@ export default function StockAdjustmentsPage() {
                   <option value="">Select medicine</option>
                   {medicines.map((medicine) => (
                     <option key={medicine.id} value={medicine.id}>
-                      {medicine.medicine_name} | Stock {medicine.quantity_in_stock}
+                      {productLabel(medicine)} | Stock {medicine.quantity_in_stock}
                     </option>
                   ))}
                 </select>
@@ -301,7 +304,7 @@ export default function StockAdjustmentsPage() {
                   <option value="">Select batch</option>
                   {activeBatches.map((batch) => (
                     <option key={batch.id} value={batch.id}>
-                      Batch #{batch.batch_number} | Qty {batch.quantity_remaining}/{batch.quantity_received} | Exp {formatDate(batch.expiry_date)}{batch.is_active === false ? ' | Empty (closed)' : ''}
+                      Batch #{batch.batch_number} | Qty {batch.quantity_remaining}/{batch.quantity_received} | Exp {formatExpiry(batch.expiry_date)}{batch.is_active === false ? ' | Empty (closed)' : ''}
                     </option>
                   ))}
                 </select>

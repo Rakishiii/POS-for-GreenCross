@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { getCurrentMonthKey } from '@/lib/dates'
+import { productLabel } from '@/lib/product-label'
 
 const MONTH_PATTERN = /^(\d{4})-(\d{2})$/
 
@@ -89,6 +90,8 @@ export async function loadMonthlySalesReport(rawMonth: string | null, options: {
             select: {
               id: true,
               medicine_name: true,
+              strength: true,
+              dosage_form: true,
             },
           },
         },
@@ -132,7 +135,7 @@ export async function loadMonthlySalesReport(rawMonth: string | null, options: {
 
       const current = medicineTotals.get(item.medicine_id) ?? {
         medicineId: item.medicine_id,
-        medicineName: item.medicine.medicine_name,
+        medicineName: productLabel(item.medicine),
         quantity: 0,
         revenue: 0,
       }

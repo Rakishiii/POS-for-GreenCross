@@ -6,10 +6,12 @@ import { getStoredUser, type SessionUser } from '@/lib/session'
 import ErrorModal from '@/app/components/ErrorModal'
 import FailedQueuedSales from './FailedQueuedSales'
 import { getPriceByMode, usePriceMode } from '@/lib/pricing'
-import { formatCurrency, getGenericDisplay, parseGenericNames } from '@/lib/format'
+import { formatCurrency, formatExpiry, getGenericDisplay, parseGenericNames } from '@/lib/format'
 import { roleAtLeast } from '@/lib/roles'
 import { maxSaleDiscountPercent, saleDiscountError, seniorPromoTopUp } from '@/lib/discounts'
 import { fuzzyScore } from '@/lib/fuzzy-search'
+import { variantLabel } from '@/lib/product-label'
+import { startOfToday } from '@/lib/dates'
 import {
   OFFLINE_QUEUE_EVENT,
   applySaleToMedicineCache,
@@ -28,6 +30,7 @@ type Medicine = {
   generic_name?: string | null
   generic_names?: string[] | string | null
   strength?: string | null
+  dosage_form?: string | null
   selling_price: number
   wholesaler_price?: number | null
   reseller_price?: number | null
@@ -73,6 +76,8 @@ type AppliedPromotion = {
 
 type StockBreakdown = {
   regularStock: number
+  /** Units left only in expired batches: not sellable, should be pulled from the shelf. */
+  expiredStock: number
   promoStock: number
   promoBatchId: number | null
   regularBatches: NonNullable<Medicine['batches']>
@@ -337,8 +342,11 @@ export default function POSPage() {
 
   const getStockBreakdown = useCallback((medicine: Medicine): StockBreakdown => {
     const promotion = promotionsMap[medicine.id]
-    const activeBatches = (medicine.batches ?? [])
-      .filter((batch) => batch.is_active !== false && batch.quantity_remaining > 0)
+    const today = startOfToday()
+    const stockedBatches = (medicine.batches ?? []).filter((batch) => batch.is_active !== false && batch.quantity_remaining > 0)
+    const isExpired = (batch: (typeof stockedBatches)[number]) => Boolean(batch.expiry_date && new Date(batch.expiry_date) < today)
+    const activeBatches = stockedBatches
+      .filter((batch) => !isExpired(batch))
       .sort((a, b) => {
         const aTime = a.expiry_date ? new Date(a.expiry_date).getTime() : 0
         const bTime = b.expiry_date ? new Date(b.expiry_date).getTime() : 0
@@ -353,6 +361,7 @@ export default function POSPage() {
 
     return {
       regularStock: regularBatches.reduce((sum, batch) => sum + batch.quantity_remaining, 0),
+      expiredStock: stockedBatches.filter(isExpired).reduce((sum, batch) => sum + batch.quantity_remaining, 0),
       promoStock: promoBatch?.quantity_remaining ?? 0,
       promoBatchId,
       regularBatches,
@@ -731,7 +740,7 @@ export default function POSPage() {
                 const promo = promotionPricing.promotion
                 const { stockBreakdown, regularBatch, regularKey, regularPrice, regularSaleLabel, outOfStock } = getRegularOption(medicine)
                 const promoKey = stockBreakdown.promoBatchId ? `medicine-${medicine.id}-promo-${stockBreakdown.promoBatchId}` : null
-                const details = [getGenericDisplay(medicine), medicine.strength !== 'N/A' ? medicine.strength : null].filter(Boolean).join(', ')
+                const details = [getGenericDisplay(medicine), variantLabel(medicine)].filter(Boolean).join(', ')
                 const regularInCart = cart
                   .filter((item) => item.id === medicine.id && !item.promotion)
                   .reduce((sum, item) => sum + item.cart_quantity, 0)
@@ -743,11 +752,20 @@ export default function POSPage() {
                   <li key={medicine.id} className="px-4 py-3">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <p className="font-bold text-slate-900">{medicine.medicine_name}</p>
+                        <p className="font-bold text-slate-900">
+                          {medicine.medicine_name}
+                          {medicine.requires_prescription && (
+                            <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 align-middle text-xs font-bold text-amber-900" title="Prescription required">Rx</span>
+                          )}
+                        </p>
                         {details && <p className="text-sm text-slate-600">{details}</p>}
-                        <p className={`mt-0.5 text-sm ${outOfStock ? 'font-bold text-red-700' : 'text-slate-500'}`}>
+                        <p className={`mt-0.5 text-sm ${outOfStock && stockBreakdown.promoStock <= 0 ? 'font-bold text-red-700' : 'text-slate-500'}`}>
                           {outOfStock
-                            ? 'Out of stock'
+                            ? stockBreakdown.promoStock > 0
+                              ? `Only promo stock left (${Math.max(0, stockBreakdown.promoStock - promoInCart)})`
+                              : stockBreakdown.expiredStock > 0
+                                ? 'Expired – pull from shelf'
+                                : 'Out of stock'
                             : regularInCart > 0
                               ? `${Math.max(0, stockBreakdown.regularStock - regularInCart)} left (${regularInCart} in cart)`
                               : `${stockBreakdown.regularStock} in stock`}
@@ -775,7 +793,7 @@ export default function POSPage() {
                           <option value="">Earliest expiry first (automatic)</option>
                           {stockBreakdown.regularBatches.map((batch) => (
                             <option key={batch.id} value={batch.id}>
-                              #{batch.batch_number}, expires {batch.expiry_date ? new Date(batch.expiry_date).toLocaleDateString('en-PH') : 'n/a'}, {batch.quantity_remaining} left, {formatCurrency(getBatchModePrice(batch, medicine))}
+                              #{batch.batch_number}, expires {batch.expiry_date ? formatExpiry(batch.expiry_date) : 'n/a'}, {batch.quantity_remaining} left, {formatCurrency(getBatchModePrice(batch, medicine))}
                             </option>
                           ))}
                         </select>
@@ -841,7 +859,7 @@ export default function POSPage() {
                     <div className="min-w-0">
                       <p className="font-bold text-slate-900">{item.medicine_name}</p>
                       <p className="text-sm text-slate-500">
-                        {[getGenericDisplay(item), item.strength !== 'N/A' ? item.strength : null, item.sale_label].filter(Boolean).join(', ')}
+                        {[getGenericDisplay(item), variantLabel(item), item.sale_label].filter(Boolean).join(', ')}
                       </p>
                     </div>
                     <p className="shrink-0 font-bold">{formatCurrency(item.unit_price * item.cart_quantity)}</p>

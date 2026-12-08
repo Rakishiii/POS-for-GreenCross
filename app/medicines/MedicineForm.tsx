@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import { FormEvent, useState, useEffect } from 'react'
 import { MAX_STOCK_QUANTITY } from '@/lib/validation'
 import ConfirmModal from '@/app/components/ConfirmModal'
+import { priceWarnings } from '@/lib/price-warnings'
 import {
   PRODUCT_TYPES,
   normalizeProductType,
@@ -133,6 +134,7 @@ function getDefaultCategory(type: string) {
 export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
   const router = useRouter()
   const [loading, setLoading] = useState(false)
+  const [pendingPrices, setPendingPrices] = useState<{ data: Record<string, unknown>; label: 'Product' | 'Medicine'; warnings: string[] } | null>(null)
   const [pendingDuplicate, setPendingDuplicate] = useState<{
     data: Record<string, unknown>
     label: 'Product' | 'Medicine'
@@ -413,7 +415,21 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
     await saveProduct(data, 'Medicine')
   }
 
-  const saveProduct = async (data: Record<string, unknown>, label: 'Product' | 'Medicine') => {
+  const saveProduct = async (input: Record<string, unknown>, label: 'Product' | 'Medicine') => {
+    const { prices_confirmed: pricesConfirmed, ...data } = input
+    if (!pricesConfirmed) {
+      const warnings = priceWarnings({
+        cost: Number(data.cost_price) || 0,
+        selling: Number(data.selling_price) || 0,
+        wholesaler: Number(data.wholesaler_price) || 0,
+        reseller: Number(data.reseller_price) || 0,
+        previousSelling: medicine?.selling_price ?? 0,
+      })
+      if (warnings.length > 0) {
+        setPendingPrices({ data, label, warnings })
+        return
+      }
+    }
     setLoading(true)
     try {
       const url = medicine ? `/api/medicines/${medicine.id}` : '/api/medicines'
@@ -435,7 +451,7 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
       } else {
         const errorData = await res.json().catch(() => ({}))
         if (res.status === 409 && errorData.duplicate) {
-          setPendingDuplicate({ data, label, duplicate: errorData.duplicate })
+          setPendingDuplicate({ data: { ...data, prices_confirmed: true }, label, duplicate: errorData.duplicate })
         } else {
           showToast('error', errorData.error || `Failed to save ${label.toLowerCase()}`)
         }
@@ -730,6 +746,7 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
               min="0"
               placeholder="Cost from supplier"
               defaultValue={medicine?.cost_price}
+              onFocus={(e) => e.target.select()}
               className="input-field"
             />
             <p className="mt-1 text-xs text-slate-500">Optional - for profit reports</p>
@@ -744,6 +761,7 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
               min="0"
               placeholder="Price for wholesaler"
               defaultValue={(medicine as any)?.wholesaler_price}
+              onFocus={(e) => e.target.select()}
               className="input-field"
             />
           </div>
@@ -757,6 +775,7 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
               min="0"
               placeholder="Price for reseller"
               defaultValue={(medicine as any)?.reseller_price}
+              onFocus={(e) => e.target.select()}
               className="input-field"
             />
           </div>
@@ -770,6 +789,7 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
               min="0"
               placeholder="Price to customer"
               defaultValue={medicine?.selling_price}
+              onFocus={(e) => e.target.select()}
               required
               className="input-field"
             />
@@ -917,6 +937,20 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
           )}
         </div>
       )}
+
+      <ConfirmModal
+        open={pendingPrices !== null}
+        title="Check the prices"
+        message={pendingPrices ? `${pendingPrices.warnings.join(' ')} Save anyway?` : ''}
+        confirmLabel="Save anyway"
+        loading={loading}
+        onConfirm={() => {
+          const pending = pendingPrices
+          setPendingPrices(null)
+          if (pending) void saveProduct({ ...pending.data, prices_confirmed: true }, pending.label)
+        }}
+        onClose={() => setPendingPrices(null)}
+      />
 
       <ConfirmModal
         open={pendingDuplicate !== null}

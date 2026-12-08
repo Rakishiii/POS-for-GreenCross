@@ -1,6 +1,6 @@
 'use client'
 
-import { formatCurrency, formatDate, plural } from '@/lib/format'
+import { formatCurrency, formatDate, plural, formatExpiry } from '@/lib/format'
 import PrintButton from '@/app/components/PrintButton'
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -436,7 +436,7 @@ export default function PromotionsPage() {
                         <div className="min-w-0 flex-1">
                           <p className="font-semibold text-slate-900">{batch.medicine.medicine_name}</p>
                           <p className="text-xs text-slate-500">
-                            Batch #{batch.batch_number}, Expiry {formatDate(batch.expiry_date)}, Qty {batch.quantity_remaining}
+                            Batch #{batch.batch_number}, Expiry {formatExpiry(batch.expiry_date)}, Qty {batch.quantity_remaining}
                           </p>
                           <p className="mt-1 text-xs text-slate-600">
                             SRP {formatCurrency(batch.medicine.selling_price)}, Reseller {formatCurrency(batch.medicine.reseller_price)}, Wholesaler {formatCurrency(batch.medicine.wholesaler_price)}
@@ -469,7 +469,7 @@ export default function PromotionsPage() {
                 {selectedBatches.map((batch) => (
                   <div key={batch.id} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
                     <p className="font-medium text-slate-900">{batch.medicine.medicine_name}</p>
-                    <p className="text-xs text-slate-500">Batch #{batch.batch_number}, {formatDate(batch.expiry_date)}</p>
+                    <p className="text-xs text-slate-500">Batch #{batch.batch_number}, {formatExpiry(batch.expiry_date)}</p>
                   </div>
                 ))}
               </div>

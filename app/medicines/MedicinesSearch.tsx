@@ -6,7 +6,7 @@ import Link from 'next/link'
 import DeleteButton from './DeleteButton'
 import Pagination from '@/app/components/Pagination'
 import { PRODUCT_TYPES } from '@/lib/product-types'
-import { formatCurrency, formatExpiry as formatDate, getGenericDisplay } from '@/lib/format'
+import { formatCurrency, formatExpiry, formatExpiry as formatDate, getGenericDisplay } from '@/lib/format'
 
 export type MedicineFilters = {
   searchQuery: string
@@ -439,7 +439,7 @@ export default function MedicinesSearch({
                                         <tr key={batch.id}>
                                           <td className="px-2 py-2 font-medium text-slate-900">#{batch.batch_number}</td>
                                           <td className="px-2 py-2 text-slate-600">{batch.supplier?.supplier_name ?? 'No supplier'}</td>
-                                          <td className="px-2 py-2 text-slate-600">{formatDate(batch.expiry_date)}</td>
+                                          <td className="px-2 py-2 text-slate-600">{formatExpiry(batch.expiry_date)}</td>
                                           <td className="px-2 py-2 font-semibold text-slate-900">{batch.quantity_remaining}</td>
                                           <td className="px-2 py-2 text-slate-600">{batch.quantity_received}</td>
                                           <td className="px-2 py-2 text-slate-600">{formatCurrency(batch.cost_price)}</td>
@@ -605,7 +605,7 @@ export default function MedicinesSearch({
                               <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
                                 <div className="rounded bg-slate-50 p-2">
                                   <p className="text-slate-500">Expiry</p>
-                                  <p className="font-semibold text-slate-900">{formatDate(batch.expiry_date)}</p>
+                                  <p className="font-semibold text-slate-900">{formatExpiry(batch.expiry_date)}</p>
                                 </div>
                                 <div className="rounded bg-slate-50 p-2">
                                   <p className="text-slate-500">Received</p>

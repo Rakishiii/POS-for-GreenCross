@@ -2,7 +2,7 @@ import { prisma } from '@/lib/prisma'
 import Link from 'next/link'
 import DashboardAutoRefresh from './DashboardAutoRefresh'
 import PrintButton from '@/app/components/PrintButton'
-import { formatCurrency, formatDate, formatLongDate } from '@/lib/format'
+import { formatCurrency, formatDate, formatLongDate, formatExpiry } from '@/lib/format'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -212,7 +212,7 @@ export default async function DashboardPage() {
                         <td className="px-4 py-2 font-bold text-slate-900">{batch.medicine.medicine_name}</td>
                         <td className="px-4 py-2 text-slate-600">#{batch.batch_number}</td>
                         <td className="px-4 py-2 text-right">{batch.quantity_remaining}</td>
-                        <td className="whitespace-nowrap px-4 py-2">{formatDate(batch.expiry_date)}</td>
+                        <td className="whitespace-nowrap px-4 py-2">{formatExpiry(batch.expiry_date)}</td>
                         <td className={`px-4 py-2 text-right font-bold ${left <= 30 ? 'text-red-700' : 'text-amber-700'}`}>{left}</td>
                       </tr>
                     )

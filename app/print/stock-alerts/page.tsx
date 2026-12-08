@@ -85,7 +85,7 @@ export default async function PrintStockAlertsPage({ searchParams }: { searchPar
             </td>
             <td>#{batch.batch_number}</td>
             <td>{batch.supplier?.supplier_name || '-'}</td>
-            <td className="whitespace-nowrap">{formatDate(batch.expiry_date)}</td>
+            <td className="whitespace-nowrap">{formatExpiry(batch.expiry_date)}</td>
             <td className="num">{formatNumber(batch.quantity_remaining)}</td>
             <td className="num">{formatCurrency(batch.quantity_remaining * batch.cost_price)}</td>
           </tr>

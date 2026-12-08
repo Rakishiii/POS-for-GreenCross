@@ -6,6 +6,7 @@ import { isPromotionActive, parsePromotionRule } from '@/lib/promotions'
 import { formatCurrency } from '@/lib/format'
 import { STORE_NAME } from '@/lib/store'
 import PrintButton from '@/app/components/PrintButton'
+import { variantLabel } from '@/lib/product-label'
 import ReceiptSizeMemory, { RECEIPT_SIZE_COOKIE } from './ReceiptSizeMemory'
 
 export const dynamic = 'force-dynamic'
@@ -40,7 +41,7 @@ export default async function ReceiptPage({
     where: { id: saleId },
     include: {
       user: { select: { name: true } },
-      items: { include: { medicine: { select: { medicine_name: true, strength: true } } } },
+      items: { include: { medicine: { select: { medicine_name: true, strength: true, dosage_form: true, generic_name: true } } } },
     },
   })
   if (!sale) notFound()
@@ -172,8 +173,8 @@ export default async function ReceiptPage({
                     <tr key={item.id} className="align-top">
                       <td className="py-1 pr-2">
                         <div className="font-semibold">{item.medicine.medicine_name}</div>
-                        {item.medicine.strength && item.medicine.strength !== 'N/A' && (
-                          <div className="text-slate-600">{item.medicine.strength}</div>
+                        {(item.medicine.generic_name || variantLabel(item.medicine)) && (
+                          <div className="text-slate-600">{[item.medicine.generic_name, variantLabel(item.medicine)].filter(Boolean).join(', ')}</div>
                         )}
                         {item.discount_percent > 0 && (
                           <div className="mt-0.5 text-[10px] text-blue-700">

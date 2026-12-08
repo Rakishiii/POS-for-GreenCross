@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/prisma'
 import { NextRequest, NextResponse } from 'next/server'
 import { MAX_STOCK_QUANTITY, parseIntegerInRange } from '@/lib/validation'
+import { isPastDate } from '@/lib/price-warnings'
 import { requireMinimumRole } from '@/lib/server-auth'
 
 export async function GET() {
@@ -46,6 +47,14 @@ export async function POST(request: NextRequest) {
     const quantityReceived = parseIntegerInRange(data.quantity_received, 'Quantity received', { min: 1 })
     if ('error' in quantityReceived) {
       return NextResponse.json({ error: quantityReceived.error }, { status: 400 })
+    }
+
+    // Expired stock can't be sold, so receiving it is always a typing mistake.
+    if (typeof data.expiry_date !== 'string' || Number.isNaN(new Date(data.expiry_date).getTime())) {
+      return NextResponse.json({ error: 'Enter a valid expiry date.' }, { status: 400 })
+    }
+    if (isPastDate(data.expiry_date.slice(0, 10))) {
+      return NextResponse.json({ error: 'The expiry date is in the past. Expired stock cannot be added.' }, { status: 400 })
     }
 
     let supplierId = null

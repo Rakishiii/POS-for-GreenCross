@@ -3,12 +3,18 @@
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import ErrorModal from '@/app/components/ErrorModal'
+import ConfirmModal from '@/app/components/ConfirmModal'
+import { isPastDate, priceWarnings } from '@/lib/price-warnings'
 import { getPriceByMode, usePriceMode } from '@/lib/pricing'
+import { productLabel } from '@/lib/product-label'
+import { formatExpiry } from '@/lib/format'
 import { MAX_STOCK_QUANTITY } from '@/lib/validation'
 
 type Medicine = {
   id: number
   medicine_name: string
+  strength?: string | null
+  dosage_form?: string | null
   quantity_in_stock: number
   cost_price: number
   selling_price: number
@@ -46,6 +52,7 @@ export default function AddBatchForm() {
     notes: '',
   })
   const [priceMode] = usePriceMode()
+  const [pendingWarnings, setPendingWarnings] = useState<string[]>([])
 
   useEffect(() => {
     const selectedMedicine = medicines.find((medicine) => medicine.id === parseInt(formData.medicine_id))
@@ -57,7 +64,6 @@ export default function AddBatchForm() {
       wholesaler_price: prev.wholesaler_price || String((selectedMedicine as any).wholesaler_price ?? 0),
       reseller_price: prev.reseller_price || String((selectedMedicine as any).reseller_price ?? 0),
       selling_price: prev.selling_price || String(selectedMedicine.selling_price ?? 0),
-      expiry_date: prev.expiry_date || (selectedMedicine.expiry_date ? selectedMedicine.expiry_date.slice(0, 10) : ''),
     }))
   }, [formData.medicine_id, medicines])
 
@@ -71,7 +77,7 @@ export default function AddBatchForm() {
     if (!selectedMedicine) return
 
     setMedicineSearch(
-      `${selectedMedicine.medicine_name} (Stock: ${selectedMedicine.quantity_in_stock}, Price: ${new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(getPriceByMode(selectedMedicine as any, priceMode))})`
+      `${productLabel(selectedMedicine)} (Stock: ${selectedMedicine.quantity_in_stock}, Price: ${new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(getPriceByMode(selectedMedicine as any, priceMode))})`
     )
   }, [formData.medicine_id, medicines])
 
@@ -124,7 +130,7 @@ export default function AddBatchForm() {
       medicine_id: String(medicine.id),
     }))
     setMedicineSearch(
-      `${medicine.medicine_name} (Stock: ${medicine.quantity_in_stock}, Price: ₱${medicine.selling_price.toFixed(2)})`
+      `${productLabel(medicine)} (Stock: ${medicine.quantity_in_stock}, Price: ₱${medicine.selling_price.toFixed(2)})`
     )
     setShowMedicineSuggestions(false)
   }
@@ -168,9 +174,29 @@ export default function AddBatchForm() {
     sup.supplier_name.toLowerCase().includes(supplierSearch.toLowerCase())
   )
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const selectedMedicine = medicines.find((medicine) => medicine.id === parseInt(formData.medicine_id))
+  const selectAllOnFocus = (e: React.FocusEvent<HTMLInputElement>) => e.target.select()
+
+  const handleSubmit = async (e: React.FormEvent, confirmed = false) => {
     e.preventDefault()
     setError('')
+    if (isPastDate(formData.expiry_date)) {
+      setError('The expiry date is in the past. Expired stock cannot be added.')
+      return
+    }
+    if (!confirmed) {
+      const warnings = priceWarnings({
+        cost: Number(formData.cost_price) || 0,
+        selling: Number(formData.selling_price) || 0,
+        wholesaler: Number(formData.wholesaler_price) || 0,
+        reseller: Number(formData.reseller_price) || 0,
+        previousSelling: selectedMedicine?.selling_price ?? 0,
+      })
+      if (warnings.length > 0) {
+        setPendingWarnings(warnings)
+        return
+      }
+    }
     setSubmitting(true)
 
     try {
@@ -245,6 +271,19 @@ export default function AddBatchForm() {
         />
       )}
 
+      <ConfirmModal
+        open={pendingWarnings.length > 0}
+        title="Check the prices"
+        message={`${pendingWarnings.join(' ')} Save this batch anyway?`}
+        confirmLabel="Save anyway"
+        loading={submitting}
+        onConfirm={() => {
+          setPendingWarnings([])
+          void handleSubmit({ preventDefault() {} } as React.FormEvent, true)
+        }}
+        onClose={() => setPendingWarnings([])}
+      />
+
       <form onSubmit={handleSubmit} className="space-y-5 rounded-xl border border-slate-200 bg-white p-5">
         {/* Medicine Selection */}
         <div>
@@ -273,9 +312,9 @@ export default function AddBatchForm() {
                       onClick={() => handleMedicineSelect(med)}
                       className="w-full border-b border-slate-100 px-3 py-2 text-left text-sm hover:bg-slate-50 last:border-b-0"
                     >
-                      <span className="block font-medium text-slate-900">{med.medicine_name}</span>
+                      <span className="block font-medium text-slate-900">{productLabel(med)}</span>
                       <span className="block text-xs text-slate-500">
-                        Stock: {med.quantity_in_stock} | Price: {new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(getPriceByMode(med as any, priceMode))} | Expiry: {med.expiry_date ? new Date(med.expiry_date).toLocaleDateString('en-PH') : 'N/A'}
+                        Stock: {med.quantity_in_stock} | Price: {new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(getPriceByMode(med as any, priceMode))} | Expiry: {med.expiry_date ? formatExpiry(med.expiry_date) : 'N/A'}
                       </span>
                     </button>
                   ))
@@ -375,6 +414,7 @@ export default function AddBatchForm() {
               name="cost_price"
               value={formData.cost_price}
               onChange={handleChange}
+              onFocus={selectAllOnFocus}
               placeholder="e.g., 8.50"
               min="0"
               step="0.01"
@@ -393,6 +433,7 @@ export default function AddBatchForm() {
               name="wholesaler_price"
               value={formData.wholesaler_price}
               onChange={handleChange}
+              onFocus={selectAllOnFocus}
               placeholder="e.g., 9.50"
               min="0"
               step="0.01"
@@ -410,6 +451,7 @@ export default function AddBatchForm() {
               name="reseller_price"
               value={formData.reseller_price}
               onChange={handleChange}
+              onFocus={selectAllOnFocus}
               placeholder="e.g., 10.00"
               min="0"
               step="0.01"
@@ -427,12 +469,16 @@ export default function AddBatchForm() {
               name="selling_price"
               value={formData.selling_price}
               onChange={handleChange}
+              onFocus={selectAllOnFocus}
               placeholder="e.g., 12.00"
               min="0"
               step="0.01"
               required
               className="input-field mt-1"
             />
+            {selectedMedicine && (
+              <p className="mt-1 text-xs text-slate-500">Current price: ₱{selectedMedicine.selling_price.toFixed(2)}</p>
+            )}
           </div>
         </div>
 
@@ -447,6 +493,7 @@ export default function AddBatchForm() {
             name="expiry_date"
             value={formData.expiry_date}
             onChange={handleChange}
+            min={new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)}
             required
             className="input-field mt-1"
           />

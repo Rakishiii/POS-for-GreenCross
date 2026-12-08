@@ -110,6 +110,8 @@ export async function POST(request: NextRequest) {
     if (access.response) return access.response
 
     const data = await request.json()
+    // "qa  biogesic" and "QA Biogesic" are the same product: store names with single spaces.
+    if (typeof data.medicine_name === 'string') data.medicine_name = data.medicine_name.trim().replace(/\s+/g, ' ')
     const productDetails = normalizeProductDetails(data)
     if ('error' in productDetails) {
       return NextResponse.json({ error: productDetails.error }, { status: 400 })
