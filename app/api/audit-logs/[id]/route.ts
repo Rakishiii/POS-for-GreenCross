@@ -2,6 +2,7 @@ import { prisma } from '@/lib/prisma'
 import { syncMedicineFromBatches } from '@/lib/batch-stock'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireManager } from '@/lib/server-auth'
+import { getAuditActorLabel } from '@/lib/audit'
 
 type AuditChangeEntry = {
   old: unknown
@@ -269,7 +270,11 @@ async function restoreDeletedMedicine(tx: any, log: { medicine_id: number | null
   }
 }
 
-export async function DELETE(
+/**
+ * Undo a product/batch edit or a product delete. Audit entries are never deleted:
+ * the original entry stays and a new UNDO entry records who undid it.
+ */
+export async function POST(
   request: NextRequest,
   { params }: { params: { id: string } }
 ) {
@@ -277,43 +282,34 @@ export async function DELETE(
     const access = await requireManager(request)
     if (access.response) return access.response
 
-    const { id } = params
-    const logId = parseInt(id)
-
+    const logId = parseInt(params.id)
     if (!Number.isInteger(logId)) {
       return NextResponse.json({ error: 'Invalid log id' }, { status: 400 })
     }
 
     const log = await prisma.medicineAuditLog.findUnique({ where: { id: logId } })
-
     if (!log) {
       return NextResponse.json({ error: 'Audit log not found' }, { status: 404 })
     }
 
-    if (log.action === 'VOID') {
-      return NextResponse.json(
-        { error: 'Void audit logs cannot be deleted.' },
-        { status: 400 }
-      )
+    const changes = parseChanges(log.changes)
+    // Only product changes can be rolled back; sale edits, voids, shift closes and exports are history only.
+    const undoable = log.medicine_id !== null && (
+      (log.action === 'DELETE' && Boolean(changes.deleted_medicine)) || log.action === 'EDIT'
+    )
+    if (!undoable) {
+      return NextResponse.json({ error: 'This entry cannot be undone.' }, { status: 400 })
     }
 
-    if (log.action === 'STOCK_ADJUSTMENT') {
-      return NextResponse.json(
-        { error: 'Stock adjustment audit logs cannot be deleted.' },
-        { status: 400 }
-      )
-    }
-
-    if (log.action === 'EXPORT') {
-      return NextResponse.json(
-        { error: 'Archive export audit logs cannot be deleted.' },
-        { status: 400 }
-      )
+    const alreadyUndone = await prisma.medicineAuditLog.findFirst({
+      where: { action: 'UNDO', changes: { contains: `"undone_log_id":${logId},` } },
+      select: { id: true },
+    })
+    if (alreadyUndone) {
+      return NextResponse.json({ error: 'This change was already undone.' }, { status: 400 })
     }
 
     await prisma.$transaction(async (tx) => {
-      const changes = parseChanges(log.changes)
-
       const hasBatchSpecificChanges = Boolean(
         changes.batch_id ||
         changes.batch_number ||
@@ -323,19 +319,27 @@ export async function DELETE(
 
       if (changes.deleted_medicine) {
         await restoreDeletedMedicine(tx, log)
-      } else if (log.action === 'EDIT' && hasBatchSpecificChanges) {
+      } else if (hasBatchSpecificChanges) {
         await rollbackBatchEdit(tx, log)
-      } else if (log.action === 'EDIT' && log.medicine_id) {
+      } else {
         await rollbackMedicineEdit(tx, log)
       }
 
-      await tx.medicineAuditLog.delete({ where: { id: logId } })
+      await tx.medicineAuditLog.create({
+        data: {
+          medicine_id: log.medicine_id,
+          medicine_name: log.medicine_name,
+          action: 'UNDO',
+          user_type: getAuditActorLabel(request),
+          changes: JSON.stringify({ undone_log_id: logId, undone_action: log.action }),
+        },
+      })
     })
 
     return NextResponse.json({ success: true })
   } catch (error) {
-    console.error('Error deleting audit log:', error)
-    const message = error instanceof Error ? error.message : 'Failed to delete log'
+    console.error('Error undoing audit log:', error)
+    const message = error instanceof Error ? error.message : 'Failed to undo change'
     return NextResponse.json({ error: message }, { status: 500 })
   }
 }

@@ -99,30 +99,21 @@ export default function AuditLogPage() {
     setDeleteLoading(true)
 
     try {
-      const response = await fetch(`/api/audit-logs/${logId}`, {
-        method: 'DELETE',
-      })
+      const response = await fetch(`/api/audit-logs/${logId}`, { method: 'POST' })
       if (response.ok) {
-        setLogs((current) => current.filter((entry) => entry.id !== logId))
         setMessageTone('success')
-        setMessage('Audit log deleted and rollback applied when applicable.')
+        setMessage('Change undone. The original entry stays in the log.')
         await fetchLogs()
       } else {
         const data = await response.json().catch(() => ({}))
-        if (response.status === 404) {
-          setLogs((current) => current.filter((entry) => entry.id !== logId))
-          setMessageTone('success')
-          setMessage('That audit log was already deleted. The list has been refreshed.')
-          await fetchLogs()
-        } else {
-          setMessageTone('error')
-          setMessage(data.error || 'Failed to delete log')
-        }
+        setMessageTone('error')
+        setMessage(data.error || 'Failed to undo change.')
+        if (response.status === 404) await fetchLogs()
       }
     } catch (error) {
-      console.error('Error deleting log:', error)
+      console.error('Error undoing change:', error)
       setMessageTone('error')
-      setMessage('Failed to delete log.')
+      setMessage('Failed to undo change.')
     } finally {
       setDeleteLoading(false)
       setPendingDeleteLog(null)
@@ -197,16 +188,25 @@ export default function AuditLogPage() {
   function getDeleteMessage(log: AuditLog | null) {
     if (!log) return ''
 
-    if (log.action === 'SHIFT_CLOSE') {
-      return `Delete shift close audit log for ${log.medicine_name}? This removes the audit entry only. The saved shift close record stays in Shift Close history.`
+    if (log.action === 'DELETE') {
+      return `Undo the delete of ${log.medicine_name}? The product and its batches come back. The audit entry is kept.`
     }
-
-    if (log.action === 'STOCK_ADJUSTMENT') {
-      return `Stock adjustment logs are kept for inventory traceability.`
-    }
-
-    return `Delete ${log.action.toLowerCase()} log for ${log.medicine_name}? This will restore the previous values before removing the log.`
+    return `Undo this edit to ${log.medicine_name}? The previous values are restored. The audit entry is kept.`
   }
+
+  // Product edits and deletes can be rolled back; sale edits, voids, shift closes and exports cannot.
+  function isUndoable(log: AuditLog) {
+    return log.medicine_id !== null && (log.action === 'EDIT' || log.action === 'DELETE')
+  }
+
+  // shortcut: only sees UNDO entries on the current page; the server still blocks a second undo.
+  const undoneLogIds = new Set(
+    logs
+      .filter((log) => log.action === 'UNDO')
+      .map((log) => {
+        try { return Number(JSON.parse(log.changes).undone_log_id) } catch { return NaN }
+      }),
+  )
 
   if (loading) return <div className="py-8 text-center text-sm text-slate-500">Loading logs...</div>
 
@@ -226,7 +226,7 @@ export default function AuditLogPage() {
             Read Only
           </p>
           <p className="mt-1 text-sm font-medium text-slate-700">
-            Sign in as Manager or Admin to delete audit logs.
+            Sign in as Manager or Admin to undo product changes.
           </p>
         </div>
       ) : null}
@@ -325,13 +325,14 @@ export default function AuditLogPage() {
                     <div>{new Date(log.timestamp).toLocaleDateString('en-PH')}</div>
                     <div>{new Date(log.timestamp).toLocaleTimeString('en-PH')}</div>
                   </div>
-                  {canManage &&
-                    log.action !== 'VOID' &&
-                    log.action !== 'STOCK_ADJUSTMENT' &&
-                    log.action !== 'EXPORT' && (
-                    <button onClick={() => deleteLog(log.id)} className="btn-danger">
-                      Delete
-                    </button>
+                  {canManage && isUndoable(log) && (
+                    undoneLogIds.has(log.id) ? (
+                      <span className="rounded-md bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-600">Undone</span>
+                    ) : (
+                      <button onClick={() => deleteLog(log.id)} className="btn-secondary">
+                        Undo
+                      </button>
+                    )
                   )}
                 </div>
               </div>
@@ -351,10 +352,10 @@ export default function AuditLogPage() {
 
       <ConfirmModal
         open={!!pendingDeleteLog}
-        title="Delete Audit Log"
+        title="Undo change"
         message={getDeleteMessage(pendingDeleteLog)}
-        confirmLabel="Delete log"
-        cancelLabel="Keep log"
+        confirmLabel="Undo change"
+        cancelLabel="Cancel"
         tone="danger"
         loading={deleteLoading}
         onConfirm={confirmDeleteLog}
