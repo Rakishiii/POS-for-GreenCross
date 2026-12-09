@@ -563,8 +563,9 @@ export default function POSPage() {
       await refreshQueueCount()
       resetAfterQueuedSale()
       setIsProcessing(false)
-      setModalTitle('Offline')
-      setModalMessage('You are offline. This sale was saved locally and will sync automatically once the connection returns.')
+      // No provisional receipt: it would carry a temporary number that differs from the real receipt number.
+      setModalTitle('Sale saved on this device')
+      setModalMessage('No connection, so no receipt number yet. The sale is sent automatically when the connection returns. Then print the receipt from Sales history if the customer needs one.')
     },
     [refreshQueueCount, resetAfterQueuedSale]
   )

@@ -247,9 +247,27 @@ export async function PUT(request: NextRequest, { params }: { params: { id: stri
         changes.final_amount = { old: sale.final_amount, new: newFinalAmount }
       }
 
+      // The money side of an edit: a higher total means more was collected, a lower one means money was
+      // given back. Cash sales keep received/change in step so the drawer count matches; every edit logs it.
+      const difference = Math.round((newFinalAmount - sale.final_amount) * 100) / 100
+      const moneyUpdate: { amount_received?: number; change_amount?: number } = {}
+      if (difference > 0) {
+        changes.collected_more = { old: 0, new: difference }
+        if (sale.amount_received !== null) {
+          moneyUpdate.amount_received = sale.amount_received + difference
+          changes.amount_received = { old: sale.amount_received, new: moneyUpdate.amount_received }
+        }
+      } else if (difference < 0) {
+        changes.given_back = { old: 0, new: -difference }
+        if (sale.amount_received !== null) {
+          moneyUpdate.change_amount = (sale.change_amount ?? 0) - difference
+          changes.change_amount = { old: sale.change_amount ?? 0, new: moneyUpdate.change_amount }
+        }
+      }
+
       const updatedSale = await tx.sale.update({
         where: { id: saleId },
-        data: { total_amount: newTotalAmount, final_amount: newFinalAmount },
+        data: { total_amount: newTotalAmount, final_amount: newFinalAmount, ...moneyUpdate },
       })
 
       if (Object.keys(changes).length > 0) {

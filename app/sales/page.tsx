@@ -508,12 +508,11 @@ export default function SalesPage() {
                       New total {formatCurrency(newTotal)}
                       <span className="ml-1 font-normal text-slate-500">(was {formatCurrency(sale.finalAmount)})</span>
                     </p>
-                    {/* shortcut: the extra money or refund is not recorded with the sale yet (waiting on the owner's decision, QA A8). */}
                     {Math.abs(difference) >= 0.01 && (
                       <p className="font-bold text-amber-800">
                         {difference > 0
-                          ? `Collect ${formatCurrency(difference)} more from the customer.`
-                          : `Give back ${formatCurrency(-difference)} to the customer.`}
+                          ? `Collect ${formatCurrency(difference)} more from the customer. Saving records it with the sale.`
+                          : `Give back ${formatCurrency(-difference)} to the customer. Saving records it with the sale.`}
                       </p>
                     )}
                   </div>
