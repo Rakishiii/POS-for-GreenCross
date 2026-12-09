@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { formatCurrency, formatDateTime } from '@/lib/format'
+import ConfirmModal from '@/app/components/ConfirmModal'
 import { discardQueuedSale, getFailedSales, getQueuedSales, removeFailedSale, type SavedSale } from '@/lib/offline-pos'
 
 type Props = {
@@ -20,6 +21,7 @@ export default function FailedQueuedSales({ open, onClose, onSynced, currentUser
   const [failed, setFailed] = useState<SavedSale[]>([])
   const [workingId, setWorkingId] = useState<string | null>(null)
   const [message, setMessage] = useState('')
+  const [pendingDelete, setPendingDelete] = useState<{ entry: SavedSale; waitingSale: boolean } | null>(null)
 
   useEffect(() => {
     if (!open) return
@@ -129,7 +131,7 @@ export default function FailedQueuedSales({ open, onClose, onSynced, currentUser
                 <p className="mt-1 text-xs font-semibold text-amber-800">{waitingReason(sale)}</p>
               </div>
               {canDelete && (
-                <button disabled={workingId === sale.id} onClick={() => removeEntry(sale, true)} className="btn-secondary">Delete</button>
+                <button disabled={workingId === sale.id} onClick={() => setPendingDelete({ entry: sale, waitingSale: true })} className="btn-secondary">Delete</button>
               )}
             </div>
           ))}
@@ -142,13 +144,27 @@ export default function FailedQueuedSales({ open, onClose, onSynced, currentUser
               <div className="flex flex-col gap-2">
                 <button disabled={workingId === sale.id} onClick={() => retry(sale)} className="btn-primary">{workingId === sale.id ? 'Sending...' : 'Retry'}</button>
                 {canDelete && (
-                  <button disabled={workingId === sale.id} onClick={() => removeEntry(sale, false)} className="btn-secondary">Delete</button>
+                  <button disabled={workingId === sale.id} onClick={() => setPendingDelete({ entry: sale, waitingSale: false })} className="btn-secondary">Delete</button>
                 )}
               </div>
             </div>
           ))}
         </div>
       </div>
+      <ConfirmModal
+        open={pendingDelete !== null}
+        title="Delete saved sale"
+        message="Delete this saved sale? It was never sent, so it will not appear in Sales history. This is logged in the audit log."
+        cancelLabel="Keep sale"
+        confirmLabel="Delete sale"
+        tone="danger"
+        onClose={() => setPendingDelete(null)}
+        onConfirm={() => {
+          if (!pendingDelete) return
+          setPendingDelete(null)
+          void removeEntry(pendingDelete.entry, pendingDelete.waitingSale)
+        }}
+      />
     </div>
   )
 }

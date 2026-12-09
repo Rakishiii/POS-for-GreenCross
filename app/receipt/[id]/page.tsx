@@ -79,6 +79,23 @@ export default async function ReceiptPage({
     return code ? `Promo: ${code} (+${pluralUnits(extra)})` : `Promo: +${pluralUnits(extra)}`
   }
 
+  // A product sold from several batches prints as one line with the total quantity.
+  // Lines merge only when price and discount match; promo lines stay apart (their free units are per batch).
+  const printedLines: { item: (typeof sale.items)[number]; quantity: number; promo: string | null }[] = []
+  const lineByKey = new Map<string, (typeof printedLines)[number]>()
+  for (const item of sale.items) {
+    const promo = promoLabel(item)
+    const key = `${item.medicine_id}|${item.price}|${item.discount_percent}|${item.original_price}`
+    const existing = promo ? undefined : lineByKey.get(key)
+    if (existing) {
+      existing.quantity += item.quantity
+      continue
+    }
+    const line = { item, quantity: item.quantity, promo }
+    printedLines.push(line)
+    if (!promo) lineByKey.set(key, line)
+  }
+
   const receiptNo = String(sale.id).padStart(6, '0')
   const saleDate = new Date(sale.sale_date)
 
@@ -167,8 +184,7 @@ export default async function ReceiptPage({
                 </thead>
               )}
               <tbody>
-                {sale.items.map((item) => {
-                  const promo = promoLabel(item)
+                {printedLines.map(({ item, quantity, promo }) => {
                   return (
                     <tr key={item.id} className="align-top">
                       <td className="py-1 pr-2">
@@ -185,16 +201,16 @@ export default async function ReceiptPage({
                       </td>
                       {isLarge ? (
                         <>
-                          <td className="whitespace-nowrap py-1 text-right">{item.quantity}</td>
+                          <td className="whitespace-nowrap py-1 text-right">{quantity}</td>
                           <td className="whitespace-nowrap py-1 text-right">{formatCurrency(item.price)}</td>
-                          <td className="whitespace-nowrap py-1 text-right font-bold">{formatCurrency(item.quantity * item.price)}</td>
+                          <td className="whitespace-nowrap py-1 text-right font-bold">{formatCurrency(quantity * item.price)}</td>
                         </>
                       ) : (
                         <td className="whitespace-nowrap py-1 text-right">
                           <div>
-                            {item.quantity} x {formatCurrency(item.price)}
+                            {quantity} x {formatCurrency(item.price)}
                           </div>
-                          <div className="font-bold">{formatCurrency(item.quantity * item.price)}</div>
+                          <div className="font-bold">{formatCurrency(quantity * item.price)}</div>
                         </td>
                       )}
                     </tr>
