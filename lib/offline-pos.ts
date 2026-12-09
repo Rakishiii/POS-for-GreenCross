@@ -168,6 +168,12 @@ export async function getQueuedSales() {
   return (await getQueuedSalesInternal()).sort((a, b) => a.createdAt - b.createdAt) as SavedSale[]
 }
 
+/** Removes a waiting sale from this device (after an Admin's delete is logged on the server). */
+export async function discardQueuedSale(saleId: string) {
+  await removeQueuedSale(saleId)
+  emitQueueCount(await getQueuedSalesCount())
+}
+
 export async function getQueuedSalesCount() {
   if (!isBrowser()) return 0
   return withStore<number>(SALE_QUEUE_STORE, 'readonly', (store) =>

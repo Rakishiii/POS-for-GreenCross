@@ -2,18 +2,20 @@
 
 import { useEffect, useState } from 'react'
 import { formatCurrency, formatDateTime } from '@/lib/format'
-import { getFailedSales, getQueuedSales, removeFailedSale, type SavedSale } from '@/lib/offline-pos'
+import { discardQueuedSale, getFailedSales, getQueuedSales, removeFailedSale, type SavedSale } from '@/lib/offline-pos'
 
 type Props = {
   open: boolean
   onClose: () => void
   onSynced?: () => void
   currentUserId?: number | null
+  /** Only an Admin may delete a saved sale; each delete is written to the audit log first. */
+  canDelete: boolean
   medicineNames: Map<number, string>
 }
 
 /** Every sale saved on this device: waiting to send, held for another user, or refused by the server. */
-export default function FailedQueuedSales({ open, onClose, onSynced, currentUserId, medicineNames }: Props) {
+export default function FailedQueuedSales({ open, onClose, onSynced, currentUserId, canDelete, medicineNames }: Props) {
   const [waiting, setWaiting] = useState<SavedSale[]>([])
   const [failed, setFailed] = useState<SavedSale[]>([])
   const [workingId, setWorkingId] = useState<string | null>(null)
@@ -59,11 +61,36 @@ export default function FailedQueuedSales({ open, onClose, onSynced, currentUser
     }
   }
 
-  async function removeEntry(entry: SavedSale) {
+  async function removeEntry(entry: SavedSale, waitingSale: boolean) {
     setWorkingId(entry.id)
+    setMessage('')
     try {
-      await removeFailedSale(entry.id)
-      setFailed((prev) => prev.filter((p) => p.id !== entry.id))
+      // Log it on the server first; without a connection nothing is deleted.
+      const res = await fetch('/api/sales/discard-offline', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          client_id: entry.id,
+          made_at: new Date(entry.createdAt).toISOString(),
+          reason: waitingSale ? waitingReason(entry) : entry.reason,
+          sale: entry.payload,
+        }),
+      })
+      if (!res.ok) {
+        const data = await res.json().catch(() => null)
+        setMessage(`Not deleted: ${data?.error || res.statusText}`)
+        return
+      }
+      if (waitingSale) {
+        await discardQueuedSale(entry.id)
+        setWaiting((prev) => prev.filter((p) => p.id !== entry.id))
+      } else {
+        await removeFailedSale(entry.id)
+        setFailed((prev) => prev.filter((p) => p.id !== entry.id))
+      }
+      onSynced?.()
+    } catch {
+      setMessage('Not deleted: no connection to the server. Deleting needs the connection so it can be logged.')
     } finally {
       setWorkingId(null)
     }
@@ -96,9 +123,14 @@ export default function FailedQueuedSales({ open, onClose, onSynced, currentUser
         <div className="mt-4 max-h-[60vh] space-y-3 overflow-auto">
           {total === 0 && <p className="text-sm text-slate-600">No saved sales. Everything has been sent.</p>}
           {waiting.map((sale) => (
-            <div key={sale.id} className="rounded-md border p-3">
-              {details(sale)}
-              <p className="mt-1 text-xs font-semibold text-amber-800">{waitingReason(sale)}</p>
+            <div key={sale.id} className="flex items-start justify-between gap-3 rounded-md border p-3">
+              <div className="flex-1">
+                {details(sale)}
+                <p className="mt-1 text-xs font-semibold text-amber-800">{waitingReason(sale)}</p>
+              </div>
+              {canDelete && (
+                <button disabled={workingId === sale.id} onClick={() => removeEntry(sale, true)} className="btn-secondary">Delete</button>
+              )}
             </div>
           ))}
           {failed.map((sale) => (
@@ -109,7 +141,9 @@ export default function FailedQueuedSales({ open, onClose, onSynced, currentUser
               </div>
               <div className="flex flex-col gap-2">
                 <button disabled={workingId === sale.id} onClick={() => retry(sale)} className="btn-primary">{workingId === sale.id ? 'Sending...' : 'Retry'}</button>
-                <button disabled={workingId === sale.id} onClick={() => removeEntry(sale)} className="btn-secondary">Delete</button>
+                {canDelete && (
+                  <button disabled={workingId === sale.id} onClick={() => removeEntry(sale, false)} className="btn-secondary">Delete</button>
+                )}
               </div>
             </div>
           ))}

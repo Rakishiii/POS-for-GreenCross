@@ -1187,6 +1187,7 @@ export default function POSPage() {
         onClose={() => setShowFailedModal(false)}
         onSynced={() => { void refreshQueueCount(); }}
         currentUserId={currentUser?.id}
+        canDelete={currentUser?.role === 'Admin'}
         medicineNames={new Map(medicines.map((medicine) => [medicine.id, `${medicine.medicine_name} ${variantLabel(medicine)}`.trim()]))}
       />
     </div>
