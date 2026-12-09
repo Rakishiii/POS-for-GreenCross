@@ -3,6 +3,7 @@ import Link from 'next/link'
 import DashboardAutoRefresh from './DashboardAutoRefresh'
 import PrintButton from '@/app/components/PrintButton'
 import { formatCurrency, formatDate, formatLongDate, formatExpiry } from '@/lib/format'
+import { isBatchExpired } from '@/lib/batch-stock'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -64,8 +65,8 @@ async function getDashboardData() {
         medicine: {
           is_active: true,
         },
+        // Expired batches still holding stock come first: they must be pulled from the shelf.
         expiry_date: {
-          gte: now,
           lte: nearExpiryThreshold,
         },
         quantity_remaining: { gt: 0 },
@@ -137,7 +138,8 @@ export default async function DashboardPage() {
     data.transactionsToday > 0 ? data.salesToday / data.transactionsToday : 0
 
   const today = new Date()
-  const daysLeft = (date: Date) => Math.max(0, Math.ceil((new Date(date).getTime() - today.getTime()) / 86_400_000))
+  // Negative once the expiry day has passed (same rule as the POS: expired after the expiry date).
+  const daysLeft = (date: Date) => (isBatchExpired(new Date(date)) ? -1 : Math.max(0, Math.ceil((new Date(date).getTime() - today.getTime()) / 86_400_000)))
 
   return (
     <div className="space-y-5">
@@ -183,7 +185,7 @@ export default async function DashboardPage() {
       <div className="grid items-start gap-5 xl:grid-cols-2">
         <section className="card overflow-hidden">
           <div className="flex items-baseline justify-between gap-3 border-b border-slate-200 px-4 py-3">
-            <h2>Expiring within 2 months</h2>
+            <h2>Expired or expiring within 2 months</h2>
             <span className="text-sm text-slate-500">Soonest first</span>
           </div>
           <div className="overflow-x-auto">
@@ -213,7 +215,7 @@ export default async function DashboardPage() {
                         <td className="px-4 py-2 text-slate-600">#{batch.batch_number}</td>
                         <td className="px-4 py-2 text-right">{batch.quantity_remaining}</td>
                         <td className="whitespace-nowrap px-4 py-2">{formatExpiry(batch.expiry_date)}</td>
-                        <td className={`px-4 py-2 text-right font-bold ${left <= 30 ? 'text-red-700' : 'text-amber-700'}`}>{left}</td>
+                        <td className={`px-4 py-2 text-right font-bold ${left <= 30 ? 'text-red-700' : 'text-amber-700'}`}>{left < 0 ? 'Expired – pull from shelf' : left}</td>
                       </tr>
                     )
                   })

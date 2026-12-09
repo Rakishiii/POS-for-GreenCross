@@ -3,6 +3,7 @@
 import { plural } from '@/lib/format'
 
 import { useEffect, useState } from 'react'
+import { usePathname } from 'next/navigation'
 import {
   OFFLINE_QUEUE_EVENT,
   getQueuedSalesCount,
@@ -13,6 +14,17 @@ export default function OfflineStatusBanner() {
   const [isOffline, setIsOffline] = useState(false)
   const [queuedCount, setQueuedCount] = useState(0)
   const [isSyncing, setIsSyncing] = useState(false)
+  const pathname = usePathname()
+
+  // Send saved sales from any page, not only the POS: on every page change (e.g. right after logging in)
+  // and every 30 seconds while some are waiting. Sales held for another user stay queued.
+  useEffect(() => {
+    if (queuedCount === 0 || !window.navigator.onLine) return
+    const send = () => void syncQueuedSales().then((result) => setQueuedCount(result.remaining)).catch(() => {})
+    send()
+    const timer = window.setInterval(send, 30_000)
+    return () => window.clearInterval(timer)
+  }, [pathname, queuedCount])
 
   useEffect(() => {
     let mounted = true
@@ -82,7 +94,8 @@ export default function OfflineStatusBanner() {
   }, [])
 
   // Online with nothing queued: no banner, even while a (no-op) sync runs on page load.
-  if (!isOffline && queuedCount === 0) {
+  // The POS shows its own bar (with "View saved sales"); this one would cover the cart there.
+  if ((!isOffline && queuedCount === 0) || pathname === '/pos') {
     return null
   }
 

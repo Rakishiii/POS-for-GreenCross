@@ -22,6 +22,16 @@ function toDate(value: DateInput) {
   return Number.isNaN(date.getTime()) ? null : date
 }
 
+/** Pesos to 2 decimals, so sums like 0.1 + 0.2 don't save as 0.30000000000000004. */
+export function roundMoney(value: number) {
+  return Math.round(value * 100) / 100
+}
+
+/** Audit values: stray float noise in old money entries shows as 2 decimals. */
+export function formatAuditValue(value: unknown) {
+  return typeof value === 'number' && !Number.isInteger(value) ? String(roundMoney(value)) : String(value)
+}
+
 export function formatCurrency(value: number | null | undefined) {
   return currencyFormatter.format(Number(value) || 0)
 }

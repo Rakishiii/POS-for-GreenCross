@@ -70,6 +70,9 @@ export async function PUT(
     if (!existingBatch) {
       return NextResponse.json({ error: 'Batch not found' }, { status: 404 })
     }
+    if (data.selling_price !== undefined && data.selling_price !== null && !(Number(data.selling_price) > 0)) {
+      return NextResponse.json({ error: 'Selling price must be above ₱0.' }, { status: 400 })
+    }
 
     const hasSupplierInput =
       data.supplier_name !== undefined || data.supplier_id !== undefined

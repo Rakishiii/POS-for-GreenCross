@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { getStoredUser, type SessionUser } from '@/lib/session'
 import PrintReportLink from '@/app/components/PrintReportLink'
 import { productLabel } from '@/lib/product-label'
-import { formatExpiry } from '@/lib/format'
+import { formatExpiry, isNoExpiry } from '@/lib/format'
 
 type Batch = {
   id: number
@@ -310,7 +310,7 @@ export default function StockAdjustmentsPage() {
                   <option value="">Select batch</option>
                   {activeBatches.map((batch) => (
                     <option key={batch.id} value={batch.id}>
-                      Batch #{batch.batch_number} | Qty {batch.quantity_remaining}/{batch.quantity_received} | Exp {formatExpiry(batch.expiry_date)}{batch.is_active === false ? ' | Empty (closed)' : ''}
+                      Batch #{batch.batch_number} | Qty {batch.quantity_remaining}/{batch.quantity_received} | {isNoExpiry(batch.expiry_date) ? 'No expiry' : `Exp ${formatExpiry(batch.expiry_date)}`}{batch.is_active === false ? ' | Empty (closed)' : ''}
                     </option>
                   ))}
                 </select>

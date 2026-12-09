@@ -500,14 +500,23 @@ export default function PromotionsPage() {
                               ? `${promotion.value ?? 0}% off`
                               : `${formatCurrency(promotion.value ?? 0)} off`}
                         </p>
+                        {(promotion.start_date || promotion.end_date) && (
+                          <p className="mt-0.5 text-xs text-slate-500">
+                            {promotion.start_date && promotion.end_date
+                              ? `Runs ${formatDate(promotion.start_date)} – ${formatDate(promotion.end_date)}`
+                              : promotion.end_date
+                                ? `Ends ${formatDate(promotion.end_date)}`
+                                : `Starts ${formatDate(promotion.start_date)}`}
+                          </p>
+                        )}
                         {promotion.rule?.expiryCutoffDate && (
                           <p className="mt-0.5 text-xs text-slate-500">
-                            Expires by {formatDate(promotion.rule.expiryCutoffDate)}
+                            For batches expiring by {formatDate(promotion.rule.expiryCutoffDate)}
                           </p>
                         )}
                         {!promotion.rule?.expiryCutoffDate && promotion.rule?.expiryWithinDays && (
                           <p className="mt-0.5 text-xs text-slate-500">
-                            Within {plural(Number(promotion.rule.expiryWithinDays) || 0, 'day')}
+                            For batches expiring within {plural(Number(promotion.rule.expiryWithinDays) || 0, 'day')}
                           </p>
                         )}
                       </div>

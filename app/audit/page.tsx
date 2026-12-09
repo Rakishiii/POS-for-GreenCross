@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import { formatAuditValue } from '@/lib/format'
 import { getStoredUser, type SessionUser } from '@/lib/session'
 import ConfirmModal from '@/app/components/ConfirmModal'
 import Pagination from '@/app/components/Pagination'
@@ -169,9 +170,9 @@ export default function AuditLogPage() {
                 <span className="font-semibold">{formatChangeLabel(key)}:</span>{' '}
                 {value && typeof value === 'object' && 'old' in value && 'new' in value ? (
                   <>
-                    <span className="text-red-600">{String(value.old)}</span>{' '}
+                    <span className="text-red-600">{formatAuditValue(value.old)}</span>{' '}
                     <span className="text-slate-500">-&gt;</span>{' '}
-                    <span className="text-green-700">{String(value.new)}</span>
+                    <span className="text-green-700">{formatAuditValue(value.new)}</span>
                   </>
                 ) : (
                   <span>{String(value)}</span>

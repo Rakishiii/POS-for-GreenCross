@@ -12,6 +12,7 @@ export type OfflineMedicine = {
   expiry_date: string
   reorder_level: number
   requires_prescription: boolean
+  batches?: Array<{ id: number; quantity_remaining: number }>
 }
 
 export type SalePayload = {
@@ -29,6 +30,8 @@ export type SalePayload = {
   discount_type?: 'senior' | 'custom' | null
   senior_pwd_name?: string | null
   senior_pwd_id?: string | null
+  /** When the sale was made on the device (ISO time); set when it is sent after being saved offline. */
+  sold_at?: string
   pharmacist_name: string
   user_id?: number
   items: Array<{
@@ -158,6 +161,13 @@ async function moveToFailedStore(entry: QueuedSale, reason?: string) {
   })
 }
 
+export type SavedSale = { id: string; payload: SalePayload; createdAt: number; failedAt?: number; reason?: string }
+
+/** Sales still waiting on this device, oldest first. */
+export async function getQueuedSales() {
+  return (await getQueuedSalesInternal()).sort((a, b) => a.createdAt - b.createdAt) as SavedSale[]
+}
+
 export async function getQueuedSalesCount() {
   if (!isBrowser()) return 0
   return withStore<number>(SALE_QUEUE_STORE, 'readonly', (store) =>
@@ -208,8 +218,11 @@ export async function applySaleToMedicineCache(payload: SalePayload) {
 
       if (!medicine) continue
 
-      const consume = (item as any).stock_quantity ?? item.quantity
+      const consume = item.stock_quantity ?? item.quantity
       medicine.quantity_in_stock = Math.max(0, medicine.quantity_in_stock - consume)
+      // The POS counts stock per batch, so take it off the batch too (else the same units sell twice offline).
+      const batch = item.batch_id ? medicine.batches?.find((entry) => entry.id === item.batch_id) : undefined
+      if (batch) batch.quantity_remaining = Math.max(0, batch.quantity_remaining - consume)
       store.put(medicine)
     }
   })
@@ -266,7 +279,7 @@ export async function syncQueuedSales(): Promise<SyncResult> {
 
     for (const queuedSale of orderedQueue) {
       try {
-        const body: SalePayload = { ...queuedSale.payload, client_id: queuedSale.id }
+        const body: SalePayload = { ...queuedSale.payload, client_id: queuedSale.id, sold_at: new Date(queuedSale.createdAt).toISOString() }
         const response = await fetch('/api/sales', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },

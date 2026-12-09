@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import ErrorModal from '@/app/components/ErrorModal'
 import ConfirmModal from '@/app/components/ConfirmModal'
 import { isPastDate, priceWarnings } from '@/lib/price-warnings'
+import { getLocalDateInputValue } from '@/lib/shift-date'
 import { getPriceByMode, usePriceMode } from '@/lib/pricing'
 import { productLabel } from '@/lib/product-label'
 import { formatExpiry } from '@/lib/format'
@@ -192,6 +193,7 @@ export default function AddBatchForm() {
         reseller: Number(formData.reseller_price) || 0,
         previousSelling: selectedMedicine?.selling_price ?? 0,
       })
+      if (formData.expiry_date === getLocalDateInputValue(new Date())) warnings.push('This batch expires today, so it can only be sold today.')
       if (warnings.length > 0) {
         setPendingWarnings(warnings)
         return
@@ -208,6 +210,7 @@ export default function AddBatchForm() {
       if (!formData.cost_price || !formData.selling_price) {
         throw new Error('Please enter both cost price and selling price')
       }
+      if (!(Number(formData.selling_price) > 0)) throw new Error('Selling price must be above ₱0.')
 
       const quantityReceived = Number(formData.quantity_received)
       if (!Number.isInteger(quantityReceived) || quantityReceived < 1 || quantityReceived > MAX_STOCK_QUANTITY) {
@@ -273,7 +276,7 @@ export default function AddBatchForm() {
 
       <ConfirmModal
         open={pendingWarnings.length > 0}
-        title="Check the prices"
+        title="Check before saving"
         message={`${pendingWarnings.join(' ')} Save this batch anyway?`}
         confirmLabel="Save anyway"
         loading={submitting}

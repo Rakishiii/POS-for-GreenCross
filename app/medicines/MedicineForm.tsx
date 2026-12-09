@@ -426,6 +426,8 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
         previousSelling: medicine?.selling_price ?? 0,
       })
       if (warnings.length > 0) {
+        // handleSubmit already set loading; release it so the popup waits for the user.
+        setLoading(false)
         setPendingPrices({ data, label, warnings })
         return
       }

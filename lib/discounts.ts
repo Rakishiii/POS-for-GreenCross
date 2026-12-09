@@ -32,13 +32,14 @@ export function saleDiscountError(
   role: string | null | undefined,
   promoTopUp = 0,
 ) {
-  const maxPercent = maxSaleDiscountPercent(role)
+  // Owner rule: never more than 99% off the non-promo items, so nothing is given away free.
+  const maxPercent = Math.min(99, maxSaleDiscountPercent(role))
   if (discountAmount < 0) return 'Discount cannot be negative.'
   if (discountAmount > 0 && discountableSubtotal <= 0 && promoTopUp <= 0) return 'Promo items cannot get another discount.'
   if (discountAmount > discountableSubtotal * (maxPercent / 100) + promoTopUp + 0.01) {
-    return maxPercent < 100
+    return maxPercent < 99
       ? `Cashiers can give up to ${maxPercent}% off. Ask a manager for more.`
-      : 'Discount cannot be more than the sale total.'
+      : 'The discount can be at most 99% of the items without a promo.'
   }
   if (Math.abs(subtotal - discountAmount - finalAmount) > 0.01) return 'Sale totals do not add up.'
   if (finalAmount <= 0) return 'Sale total must be more than ₱0.'

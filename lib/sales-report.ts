@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma'
+import { roundMoney } from '@/lib/format'
 import { getCurrentMonthKey } from '@/lib/dates'
 import { productLabel } from '@/lib/product-label'
 
@@ -92,6 +93,7 @@ export async function loadMonthlySalesReport(rawMonth: string | null, options: {
               medicine_name: true,
               strength: true,
               dosage_form: true,
+              is_active: true,
             },
           },
         },
@@ -135,7 +137,7 @@ export async function loadMonthlySalesReport(rawMonth: string | null, options: {
 
       const current = medicineTotals.get(item.medicine_id) ?? {
         medicineId: item.medicine_id,
-        medicineName: productLabel(item.medicine),
+        medicineName: productLabel(item.medicine) + (item.medicine.is_active ? '' : ' (deleted)'),
         quantity: 0,
         revenue: 0,
       }
@@ -150,13 +152,13 @@ export async function loadMonthlySalesReport(rawMonth: string | null, options: {
     monthLabel: range.monthLabel,
     start: range.start,
     end: range.end,
-    totalSales,
-    cashSales,
-    nonCashSales,
-    voidedSales: voidedSales.reduce((sum, sale) => sum + sale.final_amount, 0),
-    totalDiscounts,
-    costOfGoods,
-    grossProfit: totalSales - costOfGoods,
+    totalSales: roundMoney(totalSales),
+    cashSales: roundMoney(cashSales),
+    nonCashSales: roundMoney(nonCashSales),
+    voidedSales: roundMoney(voidedSales.reduce((sum, sale) => sum + sale.final_amount, 0)),
+    totalDiscounts: roundMoney(totalDiscounts),
+    costOfGoods: roundMoney(costOfGoods),
+    grossProfit: roundMoney(totalSales - costOfGoods),
     completedTransactions: completedSales.length,
     voidedTransactions: voidedSales.length,
     topMedicines: Array.from(medicineTotals.values())

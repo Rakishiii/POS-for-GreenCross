@@ -56,6 +56,19 @@ export async function POST(request: NextRequest) {
     if (isPastDate(data.expiry_date.slice(0, 10))) {
       return NextResponse.json({ error: 'The expiry date is in the past. Expired stock cannot be added.' }, { status: 400 })
     }
+    // A ₱0 batch price would silently fall back to the product price at the POS.
+    if (!(Number(data.selling_price) > 0)) {
+      return NextResponse.json({ error: 'Selling price must be above ₱0.' }, { status: 400 })
+    }
+    const batchNumber = typeof data.batch_number === 'string' ? data.batch_number.trim() : ''
+    if (!batchNumber) return NextResponse.json({ error: 'Enter the batch number.' }, { status: 400 })
+    const sameBatch = await prisma.batch.findFirst({
+      where: { medicine_id: Number(data.medicine_id), batch_number: batchNumber, is_active: true, quantity_remaining: { gt: 0 } },
+      select: { id: true },
+    })
+    if (sameBatch) {
+      return NextResponse.json({ error: `Batch #${batchNumber} is already in stock for this product. Check the batch number, or use Stock adjustment to add units to it.` }, { status: 409 })
+    }
 
     let supplierId = null
     if (data.supplier_name && data.supplier_name.trim()) {
@@ -109,7 +122,7 @@ export async function POST(request: NextRequest) {
     const batch = await prisma.batch.create({
       data: {
         medicine_id: data.medicine_id,
-        batch_number: data.batch_number,
+        batch_number: batchNumber,
         expiry_date: new Date(data.expiry_date),
         supplier_id: supplierId || null,
         cost_price: data.cost_price ?? 0,

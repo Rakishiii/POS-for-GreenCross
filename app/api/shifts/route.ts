@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma'
+import { roundMoney } from '@/lib/format'
 import { getAuditActorLabel } from '@/lib/audit'
 import { requireManager } from '@/lib/server-auth'
 import { getLocalDateInputValue, parseShiftBusinessDay } from '@/lib/shift-date'
@@ -31,7 +32,8 @@ export async function POST(request: NextRequest) {
     }
 
     const summary = await calculateDaySummary(start, end)
-    const cashExpected = openingCash + summary.cashExpected
+    const cashExpected = roundMoney(openingCash + summary.cashExpected)
+    const cashDifference = roundMoney(cashCounted - cashExpected)
     const actorLabel = getAuditActorLabel(request)
     // A double click (or a retried request) must not save the same close twice.
     const justSaved = await prisma.shiftClose.findFirst({
@@ -51,7 +53,7 @@ export async function POST(request: NextRequest) {
           opening_cash: openingCash,
           cash_expected: cashExpected,
           cash_counted: cashCounted,
-          cash_difference: cashCounted - cashExpected,
+          cash_difference: cashDifference,
           non_cash_total: summary.nonCashTotal,
           total_sales: summary.totalSales,
           total_discounts: summary.totalDiscounts,
@@ -72,7 +74,7 @@ export async function POST(request: NextRequest) {
             opening_cash: { old: 0, new: openingCash },
             cash_expected: { old: 0, new: cashExpected },
             cash_counted: { old: 0, new: cashCounted },
-            cash_difference: { old: 0, new: cashCounted - cashExpected },
+            cash_difference: { old: 0, new: cashDifference },
             total_sales: { old: 0, new: summary.totalSales },
             voided_sales: { old: 0, new: summary.voidedSales },
           }),

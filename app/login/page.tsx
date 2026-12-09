@@ -54,7 +54,8 @@ export default function LoginPage() {
       window.dispatchEvent(new Event('storage'))
       router.replace('/dashboard')
     } catch {
-      setErrorMessage('Failed to log in')
+      // fetch only throws (or returns a non-JSON page) when the server can't be reached; a wrong password is handled above.
+      setErrorMessage('No connection to the server. Check the network or the store computer and try again.')
     } finally {
       setLoading(false)
     }

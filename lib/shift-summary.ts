@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma'
+import { roundMoney } from '@/lib/format'
 import { itemDiscount } from '@/lib/sales-report'
 
 /** Sales totals for one business day, shared by the shift-close screen, the close action and the printout. */
@@ -43,19 +44,19 @@ export async function calculateDaySummary(start: Date, end: Date) {
     }
   }
 
-  const totalSales = cashTotal + nonCashTotal
+  const totalSales = roundMoney(cashTotal + nonCashTotal)
 
   return {
-    cashExpected: cashTotal,
-    cashTotal,
-    nonCashTotal,
+    cashExpected: roundMoney(cashTotal),
+    cashTotal: roundMoney(cashTotal),
+    nonCashTotal: roundMoney(nonCashTotal),
     totalSales,
-    totalDiscounts,
-    voidedSales: voidedTotal,
+    totalDiscounts: roundMoney(totalDiscounts),
+    voidedSales: roundMoney(voidedTotal),
     transactionCount,
     voidedCount,
-    costOfGoods,
-    grossProfit: totalSales - costOfGoods,
+    costOfGoods: roundMoney(costOfGoods),
+    grossProfit: roundMoney(totalSales - costOfGoods),
   }
 }
 

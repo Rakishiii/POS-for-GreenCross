@@ -1,7 +1,7 @@
 import { prisma } from '@/lib/prisma'
 import { getActorLabel, requirePageRole } from '@/lib/server-auth'
 import { readPrintDateRange } from '@/lib/print-range'
-import { formatDate, formatDateTime, formatNumber } from '@/lib/format'
+import { formatAuditValue, formatDate, formatDateTime, formatNumber } from '@/lib/format'
 import PrintDocument, { PrintEmpty } from '../PrintDocument'
 
 export const dynamic = 'force-dynamic'
@@ -22,7 +22,7 @@ function describeChanges(changesJson: string) {
       .map(([key, value]) => {
         const label = key.replace(/_/g, ' ')
         if (value && typeof value === 'object' && 'old' in value && 'new' in value) {
-          return `${label}: ${String(value.old)} → ${String(value.new)}`
+          return `${label}: ${formatAuditValue(value.old)} → ${formatAuditValue(value.new)}`
         }
         return `${label}: ${typeof value === 'object' ? JSON.stringify(value) : String(value)}`
       })

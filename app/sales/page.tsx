@@ -24,6 +24,7 @@ type PaginationMeta = {
 interface SaleItem {
   id: string | number
   medicineName: string
+  batchNumber?: string | null
   quantity: number
   originalPrice: number
   discountPercent: number
@@ -457,7 +458,12 @@ export default function SalesPage() {
                         <tr key={item.id} className="border-b border-slate-100 last:border-b-0">
                           <td className="px-3 py-2 text-slate-800">
                             <div className="flex flex-col gap-1">
-                              <span>{item.medicineName}</span>
+                              <span>
+                                {item.medicineName}
+                                {item.batchNumber && sale.items.filter((other) => other.medicineName === item.medicineName).length > 1 && (
+                                  <span className="text-xs text-slate-500"> · Batch #{item.batchNumber}</span>
+                                )}
+                              </span>
                               <span className="text-xs text-slate-500 sm:hidden">{formatCurrency(item.price)} each</span>
                               {item.discountPercent > 0 || item.originalPrice > item.price ? (
                                 <span className="inline-flex w-fit rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">

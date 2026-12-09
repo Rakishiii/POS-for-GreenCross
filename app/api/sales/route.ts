@@ -94,6 +94,12 @@ export async function GET(request: NextRequest) {
       take: limit,
     })
 
+    // Batch numbers, so one product sold from two batches shows as two distinguishable lines.
+    const batchIds = sales.flatMap((sale) => sale.items.flatMap((item) => (item.batch_id ? [item.batch_id] : [])))
+    const batchNumbers = new Map(
+      (await prisma.batch.findMany({ where: { id: { in: batchIds } }, select: { id: true, batch_number: true } }))
+        .map((batch) => [batch.id, batch.batch_number]),
+    )
     const formatted = sales.map((sale) => ({
       id: sale.id,
       totalAmount: sale.total_amount,
@@ -118,6 +124,7 @@ export async function GET(request: NextRequest) {
       items: sale.items.map((item) => ({
         id: item.id,
         medicineName: productLabel(item.medicine),
+        batchNumber: item.batch_id ? batchNumbers.get(item.batch_id) ?? null : null,
         quantity: item.quantity,
         originalPrice: item.original_price,
         discountPercent: item.discount_percent,
@@ -261,6 +268,14 @@ export async function POST(request: NextRequest) {
       throw new SaleError('Senior/PWD discount needs the customer name and ID number.')
     }
 
+    // A sale made offline keeps the time it was made, so it lands in the right day's shift and report.
+    // A device clock that is ahead, or a time over 7 days old, is not trusted: those use the time received.
+    // shortcut: the time received is not stored separately; add a column if the owner wants both.
+    const soldAt = typeof data.sold_at === 'string' ? new Date(data.sold_at) : null
+    const saleDate = soldAt && !Number.isNaN(soldAt.getTime()) && soldAt.getTime() <= Date.now() + 5 * 60_000 && soldAt.getTime() >= Date.now() - 7 * 86_400_000
+      ? soldAt
+      : undefined
+
     // Offline sales are re-sent with the same client_id; never record them twice.
     if (clientId) {
       const existing = await prisma.sale.findUnique({ where: { client_id: clientId }, select: { id: true } })
@@ -291,6 +306,7 @@ export async function POST(request: NextRequest) {
             discount_type: discountAmount > 0 ? discountType : null,
             senior_pwd_name: seniorPwdName,
             senior_pwd_id: seniorPwdId,
+            sale_date: saleDate,
           },
         })
 

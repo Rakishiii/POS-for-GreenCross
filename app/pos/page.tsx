@@ -61,6 +61,8 @@ type CartItem = Medicine & {
   /** Regular price of a percent/fixed promo line, for the Senior/PWD "whichever is bigger" rule. */
   regular_price?: number
   sale_label: string
+  /** Added with "Earliest expiry first": more than this batch holds spills into the next batch. */
+  auto?: boolean
 }
 type AppliedPromotion = {
   id: number
@@ -171,29 +173,35 @@ export default function POSPage() {
     }
   }, [])
 
-  const refreshQueueCount = useCallback(async () => {
-    setQueuedSalesCount(await getQueuedSalesCount())
+  // Products from the server; the device copy when offline (it already has offline sales taken off).
+  const loadMedicines = useCallback(async () => {
+    try {
+      const res = await fetch('/api/medicines', { cache: 'no-store' })
+      if (!res.ok) throw new Error('Failed to load products')
+      const data: Medicine[] = await res.json()
+      setMedicines(data)
+      void cacheMedicines(data as unknown as OfflineMedicine[]).catch(() => {})
+    } catch {
+      const cached = await getCachedMedicines().catch(() => [])
+      setMedicines(cached as unknown as Medicine[])
+    }
   }, [])
+
+  // When the number of saved sales changes (one queued or sent), reload stock so the counts are right.
+  const lastQueueCount = useRef<number | null>(null)
+  const refreshQueueCount = useCallback(async () => {
+    const count = await getQueuedSalesCount()
+    setQueuedSalesCount(count)
+    if (lastQueueCount.current !== null && lastQueueCount.current !== count) void loadMedicines()
+    lastQueueCount.current = count
+  }, [loadMedicines])
 
   // Load products once (server first, device cache when offline) and keep promotions fresh.
   useEffect(() => {
     setCurrentUser(getStoredUser())
     setIsOffline(!navigator.onLine)
-    let cancelled = false
 
-    void (async () => {
-      try {
-        const res = await fetch('/api/medicines', { cache: 'no-store' })
-        if (!res.ok) throw new Error('Failed to load products')
-        const data: Medicine[] = await res.json()
-        if (!cancelled) setMedicines(data)
-        void cacheMedicines(data as unknown as OfflineMedicine[]).catch(() => {})
-      } catch {
-        const cached = await getCachedMedicines().catch(() => [])
-        if (!cancelled) setMedicines(cached as unknown as Medicine[])
-      }
-    })()
-
+    void loadMedicines()
     void loadPromotions()
     void refreshQueueCount()
 
@@ -211,14 +219,13 @@ export default function POSPage() {
     window.addEventListener('offline', onOffline)
 
     return () => {
-      cancelled = true
       window.clearInterval(promoInterval)
       window.removeEventListener('focus', onFocus)
       window.removeEventListener(OFFLINE_QUEUE_EVENT, onQueueEvent)
       window.removeEventListener('online', onOnline)
       window.removeEventListener('offline', onOffline)
     }
-  }, [loadPromotions, refreshQueueCount])
+  }, [loadMedicines, loadPromotions, refreshQueueCount])
 
   useEffect(() => {
     if (!requiresCustomerName) {
@@ -271,7 +278,7 @@ export default function POSPage() {
     () =>
       medicines.map((medicine) => ({
         medicine,
-        haystack: [medicine.medicine_name, medicine.generic_name, ...parseGenericNames(medicine.generic_names)]
+        haystack: [medicine.medicine_name, medicine.generic_name, ...parseGenericNames(medicine.generic_names), medicine.dosage_form]
           .filter(Boolean)
           .join(' ')
           .toLowerCase(),
@@ -413,8 +420,9 @@ export default function POSPage() {
     promotion?: AppliedPromotion | null
     regularPrice?: number
     saleLabel: string
+    auto?: boolean
   }) => {
-    const { medicine, cartKey, unitPrice, availableStock, batchId, promotion, regularPrice, saleLabel } = payload
+    const { medicine, cartKey, unitPrice, availableStock, batchId, promotion, regularPrice, saleLabel, auto } = payload
     const inCart = cart.find((p) => p.cart_key === cartKey)
     if (inCart && inCart.cart_quantity >= inCart.quantity_in_stock) noteStockLimit(medicine.medicine_name, inCart.quantity_in_stock)
     setCart((prev) => {
@@ -435,6 +443,7 @@ export default function POSPage() {
         promotion: promotion ?? undefined,
         regular_price: regularPrice,
         sale_label: saleLabel,
+        auto,
       }, ...prev]
     })
     // Ready for the next item: clear the search and put the cursor back.
@@ -442,6 +451,26 @@ export default function POSPage() {
     setDebouncedQuery('')
     searchInputRef.current?.focus()
   }, [cart, noteStockLimit])
+
+  const batchCartKey = (medicineId: number, batchId: number) => `medicine-${medicineId}-batch-${batchId}`
+
+  // Regular add: the chosen batch, or (automatic) the earliest-expiring batch that still has room, then the next one.
+  const addRegular = useCallback((medicine: Medicine) => {
+    const option = getRegularOption(medicine)
+    if (option.outOfStock || !option.regularBatch) return
+    if (selectedBatchByMedicineId[medicine.id]) {
+      addToCart({ medicine, cartKey: option.regularKey, unitPrice: option.regularPrice, availableStock: option.regularBatch.quantity_remaining, batchId: option.regularBatch.id, saleLabel: option.regularSaleLabel })
+      return
+    }
+    const batch = option.stockBreakdown.regularBatches.find((entry) => (
+      (cart.find((item) => item.cart_key === batchCartKey(medicine.id, entry.id))?.cart_quantity ?? 0) < entry.quantity_remaining
+    ))
+    if (!batch) {
+      noteStockLimit(medicine.medicine_name, option.stockBreakdown.regularStock)
+      return
+    }
+    addToCart({ medicine, cartKey: batchCartKey(medicine.id, batch.id), unitPrice: getBatchModePrice(batch, medicine), availableStock: batch.quantity_remaining, batchId: batch.id, saleLabel: `Batch #${batch.batch_number}, expires first`, auto: true })
+  }, [addToCart, cart, getBatchModePrice, getRegularOption, noteStockLimit, selectedBatchByMedicineId])
 
   const applyLineDiscount = useCallback((cartKey: string, discountPercent: number) => {
     setCart((prev) => prev.map((item) => {
@@ -467,10 +496,33 @@ export default function POSPage() {
 
   const updateQuantity = useCallback((cartKey: string, qty: number) => {
     const item = cart.find((p) => p.cart_key === cartKey)
+    const medicine = item?.auto && qty > item.quantity_in_stock ? medicines.find((entry) => entry.id === item.id) : undefined
+    if (item && medicine) {
+      // Automatic line: fill this batch, then put the rest on the next-expiring batches.
+      const { regularBatches, regularStock } = getStockBreakdown(medicine)
+      let extra = qty - item.quantity_in_stock
+      let next = cart.map((p) => (p.cart_key === cartKey ? { ...p, cart_quantity: p.quantity_in_stock } : p))
+      for (const batch of regularBatches) {
+        if (extra <= 0) break
+        const key = batchCartKey(medicine.id, batch.id)
+        const line = next.find((p) => p.cart_key === key)
+        const room = batch.quantity_remaining - (line?.cart_quantity ?? 0)
+        if (room <= 0) continue
+        const take = Math.min(room, extra)
+        extra -= take
+        next = line
+          ? next.map((p) => (p.cart_key === key ? { ...p, cart_quantity: p.cart_quantity + take } : p))
+          : [...next, { ...medicine, cart_key: key, cart_quantity: take, quantity_in_stock: batch.quantity_remaining, unit_price: getBatchModePrice(batch, medicine), original_price: getBatchModePrice(batch, medicine), discount_percent: 0, batch_id: batch.id, promotion_id: null, sale_label: `Batch #${batch.batch_number}, expires first`, auto: true }]
+      }
+      if (extra > 0) noteStockLimit(medicine.medicine_name, regularStock)
+      else clearStockAlerts(medicine.medicine_name)
+      setCart(next)
+      return
+    }
     if (item && qty > item.quantity_in_stock) noteStockLimit(item.medicine_name, item.quantity_in_stock)
     else if (item) clearStockAlerts(item.medicine_name)
     setCart((prev) => prev.map((p) => (p.cart_key === cartKey ? { ...p, cart_quantity: Math.max(1, Math.min(qty, p.quantity_in_stock)) } : p)))
-  }, [cart, clearStockAlerts, noteStockLimit])
+  }, [cart, clearStockAlerts, getBatchModePrice, getStockBreakdown, medicines, noteStockLimit])
 
   const removeFromCart = useCallback((cartKey: string) => {
     const item = cart.find((p) => p.cart_key === cartKey)
@@ -499,8 +551,8 @@ export default function POSPage() {
     if (cart.length === 0) return null
     if (discountType === 'custom') {
       const percent = Number(customDiscount)
-      if (customDiscount.trim() === '' || !Number.isFinite(percent) || percent < 0 || percent > 100) {
-        return 'Enter a percent from 0 to 100.'
+      if (customDiscount.trim() === '' || !Number.isFinite(percent) || percent < 1 || percent > 99) {
+        return 'Enter a percent from 1 to 99.'
       }
     }
     if (discountType !== 'none' && discountableSubtotal <= 0 && promoTopUp <= 0) {
@@ -734,9 +786,7 @@ export default function POSPage() {
                 const matches = query ? searchIndex.filter((entry) => entry.haystack.includes(query)) : []
                 if (matches.length !== 1) return
                 const medicine = matches[0].medicine
-                const option = getRegularOption(medicine)
-                if (option.outOfStock || !option.regularBatch) return
-                addToCart({ medicine, cartKey: option.regularKey, unitPrice: option.regularPrice, availableStock: option.regularBatch.quantity_remaining, batchId: option.regularBatch.id, saleLabel: option.regularSaleLabel })
+                addRegular(medicine)
               }}
               placeholder="Search by brand or generic name"
               className="input-field py-3 text-lg"
@@ -799,7 +849,7 @@ export default function POSPage() {
                       </div>
                       <button
                         type="button"
-                        onClick={() => regularBatch && addToCart({ medicine, cartKey: regularKey, unitPrice: regularPrice, availableStock: regularBatch.quantity_remaining, batchId: regularBatch.id, saleLabel: regularSaleLabel })}
+                        onClick={() => addRegular(medicine)}
                         disabled={outOfStock}
                         className="btn-secondary shrink-0 border-brand-600 px-3 text-brand-800 hover:bg-brand-50"
                         aria-label={`Add ${medicine.medicine_name} at ${formatCurrency(regularPrice)}`}
@@ -924,7 +974,7 @@ export default function POSPage() {
                       <button
                         type="button"
                         onClick={() => updateQuantity(item.cart_key, item.cart_quantity + 1)}
-                        disabled={item.cart_quantity >= item.quantity_in_stock}
+                        disabled={!item.auto && item.cart_quantity >= item.quantity_in_stock}
                         className="h-9 w-9 rounded-r-md border border-slate-300 text-lg font-bold hover:bg-slate-50 disabled:opacity-40"
                         aria-label={`One more ${item.medicine_name}`}
                       >
@@ -1132,7 +1182,13 @@ export default function POSPage() {
       </div>
 
       <ErrorModal open={!!modalMessage} title={modalTitle || 'Notice'} message={modalMessage} onClose={() => setModalMessage(null)} />
-      <FailedQueuedSales open={showFailedModal} onClose={() => setShowFailedModal(false)} onSynced={() => { void refreshQueueCount(); }} />
+      <FailedQueuedSales
+        open={showFailedModal}
+        onClose={() => setShowFailedModal(false)}
+        onSynced={() => { void refreshQueueCount(); }}
+        currentUserId={currentUser?.id}
+        medicineNames={new Map(medicines.map((medicine) => [medicine.id, `${medicine.medicine_name} ${variantLabel(medicine)}`.trim()]))}
+      />
     </div>
   )
 }
