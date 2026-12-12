@@ -5,6 +5,7 @@ import { FormEvent, useState, useEffect } from 'react'
 import { MAX_STOCK_QUANTITY } from '@/lib/validation'
 import ConfirmModal from '@/app/components/ConfirmModal'
 import { priceWarnings } from '@/lib/price-warnings'
+import { MEDICINE_CATEGORIES, similarCategory } from '@/lib/categories'
 import {
   PRODUCT_TYPES,
   normalizeProductType,
@@ -39,21 +40,7 @@ type Supplier = {
 }
 
 const CATEGORIES_BY_TYPE: Record<string, string[]> = {
-  Medicine: [
-    'Pain Reliever',
-    'Antibiotic',
-    'Antihistamine',
-    'Cold & Cough',
-    'Fever Reducer',
-    'Antacid',
-    'Laxative',
-    'Vitamins & Supplements',
-    'Antibiotic Ointment',
-    'Decongestant',
-    'Sleep Aid',
-    'Digestive',
-    'Allergy',
-  ],
+  Medicine: MEDICINE_CATEGORIES,
   Other: ['Other'],
 }
 
@@ -625,6 +612,23 @@ export default function MedicineForm({ medicine }: { medicine?: Medicine }) {
                   onChange={(e) => setCategoryOther(e.target.value)}
                   className="input-field mt-2"
                 />
+              )}
+              {showCategoryOther && similarCategory(categoryOther, availableCategories) && (
+                <p className="mt-1 text-sm text-amber-800">
+                  Did you mean{' '}
+                  <button
+                    type="button"
+                    className="font-semibold underline"
+                    onClick={() => {
+                      setCategory(similarCategory(categoryOther, availableCategories) as string)
+                      setShowCategoryOther(false)
+                      setCategoryOther('')
+                    }}
+                  >
+                    {similarCategory(categoryOther, availableCategories)}
+                  </button>
+                  ? Pick it to avoid a second, similar category.
+                </p>
               )}
             </div>
 
