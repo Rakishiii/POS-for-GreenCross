@@ -12,6 +12,7 @@ const DEFAULT_FILTERS: MedicineFilters = {
   productTypeFilter: 'All',
   classificationFilter: 'All',
   categoryFilter: 'All',
+  prescriptionFilter: 'All',
 }
 
 type Medicine = {
@@ -66,6 +67,7 @@ export default function InventoryPage() {
         productType: filters.productTypeFilter,
         classification: filters.classificationFilter,
         category: filters.categoryFilter,
+        prescription: filters.prescriptionFilter,
       })
       const response = await fetch(`/api/medicines?${params.toString()}`, {
         cache: 'no-store',
@@ -101,6 +103,7 @@ export default function InventoryPage() {
     productType: filters.productTypeFilter,
     classification: filters.classificationFilter,
     category: filters.categoryFilter,
+    prescription: filters.prescriptionFilter,
   }).toString()
 
   if (loading) return <div className="py-8 text-center text-sm text-slate-500">Loading inventory...</div>

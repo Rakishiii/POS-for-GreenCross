@@ -13,6 +13,7 @@ export type MedicineFilters = {
   productTypeFilter: string
   classificationFilter: string
   categoryFilter: string
+  prescriptionFilter: string
 }
 
 type PaginationState = {
@@ -85,6 +86,7 @@ export default function MedicinesSearch({
     productTypeFilter: 'All',
     classificationFilter: 'All',
     categoryFilter: 'All',
+    prescriptionFilter: 'All',
   })
   const [expandedMedicineId, setExpandedMedicineId] = useState<number | null>(null)
   const now = new Date()
@@ -94,6 +96,7 @@ export default function MedicinesSearch({
     productTypeFilter,
     classificationFilter,
     categoryFilter,
+    prescriptionFilter,
   } = activeFilters
   const serverFiltered = Boolean(filters && onFiltersChange && pagination && onPageChange)
 
@@ -136,9 +139,12 @@ export default function MedicinesSearch({
 
       const matchesCategory = categoryFilter === 'All' || med.category === categoryFilter
 
-      return matchesSearch && matchesProductType && matchesClassification && matchesCategory
+      const matchesPrescription =
+        prescriptionFilter === 'All' || med.requires_prescription === (prescriptionFilter === 'Rx')
+
+      return matchesSearch && matchesProductType && matchesClassification && matchesCategory && matchesPrescription
     })
-  }, [searchQuery, medicines, productTypeFilter, classificationFilter, categoryFilter, serverFiltered])
+  }, [searchQuery, medicines, productTypeFilter, classificationFilter, categoryFilter, prescriptionFilter, serverFiltered])
 
   const [priceMode] = usePriceMode()
 
@@ -161,7 +167,7 @@ export default function MedicinesSearch({
   return (
     <div>
       <div className="mb-4 rounded-xl border border-slate-200 bg-white p-3 sm:p-4">
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-5">
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-500">
               Search
@@ -212,6 +218,21 @@ export default function MedicinesSearch({
 
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-500">
+              Prescription
+            </label>
+            <select
+              value={prescriptionFilter}
+              onChange={(e) => updateFilters({ prescriptionFilter: e.target.value })}
+              className="input-field"
+            >
+              <option value="All">All</option>
+              <option value="Rx">Rx only</option>
+              <option value="No Rx">No prescription</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-500">
               Category / Illness
             </label>
             <select
@@ -241,6 +262,7 @@ export default function MedicinesSearch({
                 productTypeFilter: 'All',
                 classificationFilter: 'All',
                 categoryFilter: 'All',
+                prescriptionFilter: 'All',
               })
             }}
             className="text-xs font-semibold text-emerald-700 hover:text-emerald-800"

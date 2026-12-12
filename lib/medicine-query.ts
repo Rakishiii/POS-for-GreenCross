@@ -6,6 +6,7 @@ export function buildMedicineWhere(searchParams: URLSearchParams): Prisma.Medici
   const productType = searchParams.get('productType')?.trim() || ''
   const classification = searchParams.get('classification')?.trim() || ''
   const category = searchParams.get('category')?.trim() || ''
+  const prescription = searchParams.get('prescription')?.trim() || ''
 
   return {
     is_active: true,
@@ -23,6 +24,7 @@ export function buildMedicineWhere(searchParams: URLSearchParams): Prisma.Medici
     ...(productType && productType !== 'All' ? { product_type: productType } : {}),
     ...(classification && classification !== 'All' ? { classification } : {}),
     ...(category && category !== 'All' ? { category } : {}),
+    ...(prescription === 'Rx' ? { requires_prescription: true } : prescription === 'No Rx' ? { requires_prescription: false } : {}),
   }
 }
 
@@ -34,6 +36,7 @@ export function describeMedicineFilters(searchParams: URLSearchParams) {
     ['productType', 'Type'],
     ['classification', 'Class'],
     ['category', 'Category'],
+    ['prescription', 'Prescription'],
   ] as const) {
     const value = searchParams.get(param)?.trim()
     if (value && value !== 'All') parts.push(`${label}: ${value}`)
